@@ -1,0 +1,217 @@
+'use strict';
+
+const mongoose = require('mongoose');
+const Detection = require('../models/Detection');
+const Video = require('../models/Video');
+const SearchHistory = require('../models/SearchHistory');
+
+// ─── POST /api/v1/search ──────────────────────────────────────────────────────
+
+async function search(req, res, next) {
+  try {
+    const {
+      videoIds,
+      dateRange,       // { start, end } — video recordingDate range
+      timeRange,       // { start, end } — HH:MM wall-clock within day
+      objectType,
+      // Person attribute filters
+      shirtColor,
+      pantColor,
+      skinColor,
+      hairColor,
+      hairType,        // straight | wavy | curly | bald
+      // Vehicle attribute filter (kept for backwards compat)
+      vehicleColor,
+      // Legacy alias kept so existing clients don't break
+      clothingColor,
+      minConfidence,
+      cameraLocation,
+    } = req.body;
+
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const skip = (page - 1) * limit;
+
+    // ── 1. Resolve which videos to search across ──────────────────────────────
+    const videoFilter = { userId: req.user.id };
+
+    if (Array.isArray(videoIds) && videoIds.length > 0) {
+      videoFilter._id = { $in: videoIds.map((id) => new mongoose.Types.ObjectId(id)) };
+    }
+
+    if (dateRange) {
+      videoFilter.recordingDate = {};
+      if (dateRange.start) videoFilter.recordingDate.$gte = new Date(dateRange.start);
+      if (dateRange.end) videoFilter.recordingDate.$lte = new Date(dateRange.end);
+      if (Object.keys(videoFilter.recordingDate).length === 0) delete videoFilter.recordingDate;
+    }
+
+    if (cameraLocation) {
+      videoFilter.location = { $regex: cameraLocation, $options: 'i' };
+    }
+
+    const matchingVideos = await Video.find(videoFilter).select('_id').lean();
+    const matchingVideoIds = matchingVideos.map((v) => v._id);
+
+    if (matchingVideoIds.length === 0) {
+      await saveHistory(req.user.id, req.body, 0);
+      return res.json({
+        success: true,
+        data: { results: [], pagination: { page, limit, total: 0, pages: 0 } },
+      });
+    }
+
+    // ── 2. Build detection match stage ───────────────────────────────────────
+    const detectionMatch = { videoId: { $in: matchingVideoIds } };
+
+    if (objectType) detectionMatch.objectType = objectType;
+
+    if (minConfidence != null) {
+      detectionMatch.confidence = { $gte: parseFloat(minConfidence) };
+    }
+
+    // ── Person attribute filters ───────────────────────────────────────────
+    if (shirtColor) {
+      detectionMatch['attributes.shirtColor'] = { $regex: shirtColor, $options: 'i' };
+    }
+    if (pantColor) {
+      detectionMatch['attributes.pantColor'] = { $regex: pantColor, $options: 'i' };
+    }
+    if (skinColor) {
+      detectionMatch['attributes.skinColor'] = { $regex: skinColor, $options: 'i' };
+    }
+    if (hairColor) {
+      detectionMatch['attributes.hairColor'] = { $regex: hairColor, $options: 'i' };
+    }
+    if (hairType) {
+      detectionMatch['attributes.hairType'] = { $regex: hairType, $options: 'i' };
+    }
+
+    // ── Vehicle attribute filter ───────────────────────────────────────────
+    if (vehicleColor) {
+      detectionMatch['attributes.vehicleColor'] = { $regex: vehicleColor, $options: 'i' };
+    }
+
+    // Legacy alias: clothingColor → shirtColor (for existing clients)
+    if (clothingColor && !shirtColor) {
+      detectionMatch['attributes.shirtColor'] = { $regex: clothingColor, $options: 'i' };
+    }
+
+    // timeRange: filter by the fractional-of-day portion of timestamp.
+    // We store timestamp as seconds-from-start-of-video, so we need the video's
+    // recordingDate to compute absolute time. This is an approximation using
+    // an $expr with modular arithmetic on timestamp assuming recordings start near midnight.
+    // A proper implementation would use the video startTime; this provides a reasonable filter.
+    if (timeRange && (timeRange.start || timeRange.end)) {
+      const toSeconds = (hhmm) => {
+        const [h, m] = (hhmm || '00:00').split(':').map(Number);
+        return h * 3600 + m * 60;
+      };
+      const startSec = toSeconds(timeRange.start);
+      const endSec = toSeconds(timeRange.end || '23:59');
+
+      // Filter detections whose timestamp-within-day falls in [startSec, endSec]
+      detectionMatch.$expr = {
+        $and: [
+          { $gte: [{ $mod: ['$timestamp', 86400] }, startSec] },
+          { $lte: [{ $mod: ['$timestamp', 86400] }, endSec] },
+        ],
+      };
+    }
+
+    // ── 3. Run aggregation ────────────────────────────────────────────────────
+    const pipeline = [
+      { $match: detectionMatch },
+      { $sort: { videoId: 1, timestamp: 1 } },
+      {
+        $lookup: {
+          from: 'videos',
+          localField: 'videoId',
+          foreignField: '_id',
+          as: 'video',
+        },
+      },
+      { $unwind: '$video' },
+      {
+        $facet: {
+          data: [{ $skip: skip }, { $limit: limit }],
+          total: [{ $count: 'count' }],
+        },
+      },
+    ];
+
+    const [result] = await Detection.aggregate(pipeline);
+    const results = result.data;
+    const total = result.total[0]?.count || 0;
+
+    await saveHistory(req.user.id, req.body, total);
+
+    return res.json({
+      success: true,
+      data: {
+        results,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function saveHistory(userId, queryBody, resultCount) {
+  try {
+    await SearchHistory.create({
+      userId,
+      query: {
+        videoIds:      queryBody.videoIds || [],
+        dateRange:     queryBody.dateRange || {},
+        timeRange:     queryBody.timeRange || {},
+        objectType:    queryBody.objectType || null,
+        // Person attributes
+        shirtColor:    queryBody.shirtColor    || null,
+        pantColor:     queryBody.pantColor     || null,
+        skinColor:     queryBody.skinColor     || null,
+        hairColor:     queryBody.hairColor     || null,
+        hairType:      queryBody.hairType      || null,
+        // Vehicle
+        vehicleColor:  queryBody.vehicleColor  || null,
+        // Legacy
+        clothingColor: queryBody.clothingColor || null,
+        minConfidence: queryBody.minConfidence != null ? Number(queryBody.minConfidence) : null,
+        cameraLocation: queryBody.cameraLocation || null,
+      },
+      resultCount,
+    });
+  } catch (e) {
+    console.error('[search] Failed to save search history:', e.message);
+  }
+}
+
+// ─── GET /api/v1/search/history ───────────────────────────────────────────────
+
+async function getSearchHistory(req, res, next) {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const skip = (page - 1) * limit;
+
+    const filter = { userId: req.user.id };
+
+    const [history, total] = await Promise.all([
+      SearchHistory.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      SearchHistory.countDocuments(filter),
+    ]);
+
+    return res.json({
+      success: true,
+      data: {
+        history,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { search, getSearchHistory };

@@ -1,0 +1,34 @@
+# Node
+node_modules/
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Env files
+.env
+!.env.example
+
+# Uploads (keep structure, not content)
+backend/uploads/videos/*
+backend/uploads/thumbnails/*
+!backend/uploads/videos/.gitkeep
+!backend/uploads/thumbnails/.gitkeep
+
+# Worker temp and models
+worker/temp/*
+!worker/temp/.gitkeep
+worker/models/*.pt
+
+# React build
+frontend/build/
+
+# Misc
+.DS_Store
+Thumbs.db
+*.log
