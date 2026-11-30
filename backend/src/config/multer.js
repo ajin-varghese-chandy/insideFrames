@@ -9,6 +9,7 @@ const ALLOWED_MIME_TYPES = new Set([
   'video/quicktime',       // .mov
   'video/x-msvideo',       // .avi
   'video/x-matroska',      // .mkv
+  'video/matroska',        // .mkv (browser MIME alias)
   'video/webm',
 ]);
 
