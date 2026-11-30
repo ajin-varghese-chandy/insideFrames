@@ -475,6 +475,10 @@ def extract_faces_from_video(job: Dict[str, Any], db: Database) -> int:
     db.facesamples.delete_many({"videoId": ObjectId(video_id)})
     try:
         for j in db.jobs.find({"videoId": ObjectId(video_id)}, {"_id": 1}):
+            # Never delete the directory that this run is about to populate:
+            # analyse_video_faces() already wrote the crops there.
+            if str(j["_id"]) == str(job_id):
+                continue
             sample_dir = os.path.join(Config.FACE_DIR, "samples", str(j["_id"]))
             if os.path.isdir(sample_dir):
                 shutil.rmtree(sample_dir, ignore_errors=True)
