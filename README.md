@@ -1,4 +1,4 @@
-# VideoAI — CCTV Video Analysis System
+# insideFrames — CCTV Video Analysis System
 
 Analyze CCTV recordings with YOLO object detection, ByteTrack tracking, and visual search.
 
@@ -199,8 +199,17 @@ CONFIDENCE_THRESHOLD=0.4
 THUMBNAIL_DIR=../backend/uploads/thumbnails
 TEMP_DIR=temp
 WORKER_POLL_INTERVAL=5
+# Frame extraction: JPEG quality (2 near-lossless .. 4 faster) and max width (0 = keep source size)
+FRAME_EXTRACT_QUALITY=4
+FRAME_EXTRACT_MAX_WIDTH=1280
+# Decode only keyframes (huge speedup when the GOP matches the sampling interval)
+FRAME_EXTRACT_KEYFRAMES_ONLY=0
 # Requeue jobs whose worker stopped reporting progress for this many minutes
 JOB_STALE_MINUTES=15
+# Re-group track ids ByteTrack split off the same object (default on)
+TRACK_MERGE_ENABLED=1
+# Max seconds between a track ending and its continuation starting (0 = auto)
+TRACK_MERGE_MAX_GAP=0
 # Face recognition (OpenCV YuNet + SFace)
 FACE_ENABLED=1
 FACE_AUTO_DOWNLOAD=1
@@ -215,12 +224,26 @@ FACE_SAMPLES_PER_TRACK=3
 1. **Claim** — Worker atomically claims a `queued` job from MongoDB.
 2. **Metadata** — `ffprobe` extracts duration, resolution, fps.
 3. **Thumbnail** — Single frame at 10% of duration.
-4. **Frame extraction** — `ffmpeg` extracts JPEGs at the configured interval (default 2s).
+4. **Frame extraction** — `ffmpeg` extracts JPEGs at the configured interval
+   (default 2s). Tunable via `FRAME_EXTRACT_QUALITY`, `FRAME_EXTRACT_MAX_WIDTH`
+   and `FRAME_EXTRACT_KEYFRAMES_ONLY`. Note: Intel QSV (`-hwaccel qsv`) was
+   benchmarked and is *not* faster at 720p (GPU→CPU transfer negates the gain);
+   it only helps at 4K+. The big win is `FRAME_EXTRACT_KEYFRAMES_ONLY=1`
+   when the video's keyframe interval matches the sampling interval.
 5. **Detection** — YOLOv8 identifies people, cars, motorcycles, trucks, buses, bicycles, animals.
-6. **Tracking** — ByteTrack assigns persistent `track_id` across frames.
-7. **Attributes** — Dominant clothing/vehicle color estimated from HSV crop.
-8. **Save** — Bulk insert detections + thumbnails into MongoDB.
-9. **Complete** — Job and video statuses updated to `completed`.
+6. **Tracking** — ByteTrack assigns persistent `track_id` across frames, with
+   one tracker per object class so an id never jumps between a person and a
+   vehicle.
+7. **Duplicate grouping** — Tracks that ByteTrack split off the same object
+   (fragmented or concurrent ids) are merged under one canonical `trackId`, so
+   each object appears as a single event. See `worker/src/track_merger.py`.
+8. **Attributes** — Dominant clothing/vehicle color estimated from HSV crop.
+9. **Save** — Bulk insert detections + thumbnails into MongoDB.
+10. **Complete** — Job and video statuses updated to `completed`.
+
+Existing videos keep the track ids saved by earlier runs; use **Reprocess** on a
+video's card or its detail page to apply the current tracking and grouping
+rules. The previous detections stay visible until the new run replaces them.
 
 ## Search filters
 

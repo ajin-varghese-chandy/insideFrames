@@ -1,7 +1,7 @@
 {
-  "name": "videoai-backend",
+  "name": "insideframes-backend",
   "version": "1.0.0",
-  "description": "Video AI analysis system backend",
+  "description": "insideFrames analysis system backend",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
