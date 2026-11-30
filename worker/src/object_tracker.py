@@ -8,9 +8,23 @@ The BYTETracker.update() API in recent ultralytics versions expects a
 Results-like object exposing .conf, .cls, and .xywh with boolean
 indexing support.  We provide a minimal stub (_FakeBoxes) that satisfies
 exactly those requirements without any real YOLO Results object.
+
+One tracker per object class
+----------------------------
+ByteTrack associates detections with tracks by IoU only — the class label is
+never part of the matching cost.  With a single tracker, a person walking in
+front of a parked car can therefore take over the car's track id (and the car
+then comes back under a brand-new id), which is one of the ways one physical
+object ends up split across several ids.
+
+The wrapper keeps a separate tracker per class and gives all of them a shared
+id counter, so a track id always belongs to the kind of object it was created
+for and ids stay unique across classes.
 """
+import itertools
 import logging
-from typing import List
+from collections import defaultdict
+from typing import Any, Dict, List
 
 import numpy as np
 
@@ -75,76 +89,114 @@ class _FakeBoxes:
         return self._xywh
 
 
+def _boxes_for(detections: List[Detection]) -> _FakeBoxes:
+    """Build the tracker input for one class's detections."""
+    xywh = np.array(
+        [[d.bbox[0] + d.bbox[2] / 2, d.bbox[1] + d.bbox[3] / 2, d.bbox[2], d.bbox[3]]
+         for d in detections],
+        dtype=np.float32,
+    ).reshape(-1, 4)
+    conf = np.array([d.confidence for d in detections], dtype=np.float32)
+    # The label is only carried through so tracks keep it; matching is per
+    # class because each tracker only ever sees one class.
+    cls = np.zeros(len(detections), dtype=np.float32)
+    return _FakeBoxes(xywh=xywh, conf=conf, cls=cls)
+
+
 # ---------------------------------------------------------------------------
 # Public wrapper
 # ---------------------------------------------------------------------------
 
 class ByteTrackWrapper:
     """
-    Maintains a BYTETracker across frames.
+    Maintains one BYTETracker per object class across frames.
 
     Call update(detections, frame) for every frame in sequence.
     Returns the same detections with track_id assigned.
     """
 
     def __init__(self) -> None:
-        self._tracker = self._build()
+        self._trackers: Dict[str, Any] = {}
+        # Shared by every per-class tracker so ids never collide across classes.
+        self._ids = itertools.count(1)
+        self._frame = 0
 
     def update(
         self,
         detections: List[Detection],
         frame: np.ndarray,
     ) -> List[Detection]:
-        """Update tracker; returns detections annotated with track_id."""
+        """Update trackers; returns detections annotated with track_id."""
+        # Advance the clock even on empty frames so lost tracks expire in real
+        # time instead of after 30 frames that actually contained detections.
+        self._frame += 1
+
         if not detections:
+            for tracker in self._trackers.values():
+                tracker.frame_id = self._frame
             return []
 
-        # Build _FakeBoxes from our Detection list
-        xywh_list, conf_list, cls_list = [], [], []
+        by_class: Dict[str, List[Detection]] = defaultdict(list)
         for det in detections:
-            x, y, w, h = det.bbox
-            xywh_list.append([x + w / 2, y + h / 2, w, h])   # cx, cy, w, h
-            conf_list.append(det.confidence)
-            cls_list.append(0)
-
-        fake = _FakeBoxes(
-            xywh = np.array(xywh_list, dtype=np.float32),
-            conf = np.array(conf_list,  dtype=np.float32),
-            cls  = np.array(cls_list,   dtype=np.float32),
-        )
-
-        try:
-            # Returns ndarray (N, 8): [x1, y1, x2, y2, track_id, score, cls, det_idx]
-            tracked = self._tracker.update(fake, frame)
-        except Exception as exc:
-            logger.warning("ByteTracker.update failed: %s — skipping tracking", exc)
-            for det in detections:
-                det.track_id = None
-            return detections
-
-        if tracked is None or len(tracked) == 0:
-            return []
+            by_class[det.class_name].append(det)
 
         result: List[Detection] = []
-        for row in tracked:
-            x1, y1, x2, y2 = row[0], row[1], row[2], row[3]
-            track_id = int(row[4])
-            det_idx  = int(row[7]) if len(row) > 7 else -1
 
-            # Prefer the original detection by det_idx; fall back to centroid match
-            if 0 <= det_idx < len(detections):
-                det = detections[det_idx]
-            else:
-                det = _match_by_centroid(detections, x1, y1, x2, y2)
+        for class_name, items in by_class.items():
+            tracker = self._tracker_for(class_name)
+            # Keep every tracker on the global frame clock, even when its
+            # class is absent for a while, so lost tracks expire in real time.
+            tracker.frame_id = self._frame - 1
 
-            if det is not None:
-                det.track_id = track_id
-                result.append(det)
+            try:
+                tracked = tracker.update(_boxes_for(items), frame)
+            except Exception as exc:
+                logger.warning(
+                    "ByteTracker.update failed for %s: %s — skipping tracking",
+                    class_name, exc,
+                )
+                for det in items:
+                    det.track_id = None
+                result.extend(items)
+                continue
+
+            if tracked is None or len(tracked) == 0:
+                continue
+
+            for row in tracked:
+                x1, y1, x2, y2 = row[0], row[1], row[2], row[3]
+                track_id = int(row[4])
+                det_idx  = int(row[7]) if len(row) > 7 else -1
+
+                # Prefer the original detection by det_idx; fall back to centroid match
+                if 0 <= det_idx < len(items):
+                    det = items[det_idx]
+                else:
+                    det = _match_by_centroid(items, x1, y1, x2, y2)
+
+                if det is not None:
+                    det.track_id = track_id
+                    result.append(det)
+
+        for tracker in self._trackers.values():
+            tracker.frame_id = self._frame
 
         return result
 
     def reset(self) -> None:
-        self._tracker = self._build()
+        self._trackers = {}
+        self._ids = itertools.count(1)
+        self._frame = 0
+
+    def _tracker_for(self, class_name: str) -> Any:
+        tracker = self._trackers.get(class_name)
+        if tracker is None:
+            tracker = self._build()
+            # ultralytics >= 8.4 keeps the id generator on the tracker
+            # instance; point every instance at the same counter.
+            tracker._ids = self._ids
+            self._trackers[class_name] = tracker
+        return tracker
 
     @staticmethod
     def _build():

@@ -32,6 +32,7 @@ from .result_saver import (
     save_thumbnail,
     update_video_status,
 )
+from .track_merger import merge_duplicate_tracks
 from .utils import ensure_dir, remove_dir
 
 logger = logging.getLogger(__name__)
@@ -255,6 +256,26 @@ def _run_pipeline(
             except Exception as exc:
                 logger.warning("Post-process failed: %s", exc)
             all_detections.append(record)
+
+    # ── Stage 5b: Merge duplicate tracks (88%) ───────────────────────────
+    # ByteTrack fragments one object into several ids whenever it loses it.
+    # Re-group those fragments under one canonical id *before* incidents and
+    # faces are derived, so the Events tab shows one event per object.
+    if Config.TRACK_MERGE_ENABLED and all_detections:
+        update_progress(job_id, 88, stage="Grouping duplicate objects", db=db)
+        try:
+            max_gap = Config.TRACK_MERGE_MAX_GAP or None
+            merge_stats = merge_duplicate_tracks(all_detections, max_gap=max_gap)
+            logger.info(
+                "[%s] Track merge: %d → %d tracks (%d group(s), %d detections re-grouped).",
+                job_id,
+                merge_stats.tracks_before,
+                merge_stats.tracks_after,
+                merge_stats.groups_merged,
+                merge_stats.records_reassigned,
+            )
+        except Exception as exc:
+            logger.warning("[%s] Track merging failed (non-fatal): %s", job_id, exc)
 
     # ── Stage 6: Incident detection (88 → 92%) ───────────────────────────
     update_progress(job_id, 88, stage="Detecting incidents", db=db)
