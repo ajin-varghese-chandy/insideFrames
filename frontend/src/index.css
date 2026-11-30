@@ -46,11 +46,11 @@
 
 :root.dark {
   color-scheme: dark;
-  --workspace-canvas: #0b1120;
-  --workspace-surface: #111827;
-  --workspace-raised: #1c293b;
-  --workspace-border: #334155;
-  --workspace-strong-border: #475569;
+  --workspace-canvas: #1e1e1e;
+  --workspace-surface: #252525;
+  --workspace-raised: #2e2e2e;
+  --workspace-border: #3a3a3a;
+  --workspace-strong-border: #4a4a4a;
   --workspace-text: #f1f5f9;
   --workspace-secondary: #cbd5e1;
   --workspace-muted: #a8b6ca;
@@ -64,8 +64,8 @@
 
 /* Theme the application's existing neutral utilities without changing media overlays. */
 :where(.dark) .bg-white { background-color: var(--workspace-surface); }
-:where(.dark) .bg-white\/80 { background-color: rgb(17 24 39 / 80%); }
-:where(.dark) .bg-white\/95 { background-color: rgb(17 24 39 / 95%); }
+:where(.dark) .bg-white\/80 { background-color: rgb(30 30 30 / 80%); }
+:where(.dark) .bg-white\/95 { background-color: rgb(30 30 30 / 95%); }
 :where(.dark) :is(.bg-gray-50, .bg-gray-50\/60, .bg-gray-50\/80) { background-color: var(--workspace-canvas); }
 :where(.dark) :is(.bg-gray-100, .hover\:bg-gray-50:hover, .hover\:bg-gray-100:hover) { background-color: var(--workspace-raised); }
 :where(.dark) .bg-gray-200 { background-color: var(--workspace-border); }
