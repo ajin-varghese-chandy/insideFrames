@@ -54,7 +54,7 @@
   --workspace-text: #f1f5f9;
   --workspace-secondary: #cbd5e1;
   --workspace-muted: #a8b6ca;
-  --workspace-blue: #93c5fd;
+  --workspace-blue: #d4d4d4;
 }
 
 :root.dark body {
@@ -81,7 +81,7 @@
 }
 :where(.dark) input::placeholder { color: var(--workspace-muted); }
 
-:where(.dark) :is(.bg-blue-50, .bg-blue-100, .hover\:bg-blue-100:hover) { background-color: #172f50; }
+:where(.dark) :is(.bg-blue-50, .bg-blue-100, .hover\:bg-blue-100:hover) { background-color: #2a2a2a; }
 :where(.dark) :is(.text-blue-500, .text-blue-600, .text-blue-700, .text-blue-800, .hover\:text-blue-700:hover, .hover\:text-blue-800:hover) {
   color: var(--workspace-blue);
 }
@@ -96,6 +96,6 @@
 :where(.dark) .bg-purple-100 { background-color: #312449; }
 :where(.dark) .text-purple-700 { color: #d8b4fe; }
 :where(.dark) :is(.border-red-100, .border-red-200) { border-color: #71313f; }
-:where(.dark) :is(.border-blue-100, .border-blue-200) { border-color: #294d7c; }
+:where(.dark) :is(.border-blue-100, .border-blue-200) { border-color: #3a3a3a; }
 :where(.dark) ::-webkit-scrollbar-track { background-color: var(--workspace-canvas); }
 :where(.dark) ::-webkit-scrollbar-thumb { background-color: var(--workspace-strong-border); }
