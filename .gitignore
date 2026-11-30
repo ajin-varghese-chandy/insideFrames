@@ -15,10 +15,10 @@ venv/
 !.env.example
 
 # Uploads (keep structure, not content)
-backend/uploads/videos/*
-backend/uploads/thumbnails/*
-!backend/uploads/videos/.gitkeep
-!backend/uploads/thumbnails/.gitkeep
+backend/uploads/**
+!backend/uploads/**/
+!backend/uploads/.gitkeep
+!backend/uploads/**/.gitkeep
 
 # Worker temp and models
 worker/temp/*
@@ -27,6 +27,11 @@ worker/models/*.pt
 
 # React build
 frontend/build/
+
+# Test / tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 
 # Misc
 .DS_Store
