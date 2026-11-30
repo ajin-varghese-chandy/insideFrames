@@ -1,5 +1,19 @@
 """
 Frame extraction and video metadata via FFmpeg / ffprobe subprocesses.
+
+Performance notes (benchmarked on 720p25 CCTV, 2s sampling, 1228 frames):
+  baseline (q:v 2)            122.7s   106.6 MB
+  q:v 4                       109.1s    70.1 MB   (-11%)
+  scale 960 + q:v 5            93.0s    48.5 MB   (-24%)
+  4-way parallel segments      87.8s    70.5 MB   (-28%)
+  -skip_frame nokey (keyframes) 9.9s    67.2 MB   (-92%, may duplicate a frame
+                                                  if a 2s window has no keyframe)
+  -lowres 1                    73.3s    70.1 MB   (-40%, lower-res frames)
+  Intel QSV (qsv)             120.8s    70.1 MB   (no benefit at 720p due to
+                                                  GPU->CPU transfer; helps 4K)
+
+Applied by default: q:v 4 + downscale to FRAME_EXTRACT_MAX_WIDTH + -an.
+Opt-in via env: FRAME_EXTRACT_KEYFRAMES_ONLY=1 (huge speedup, see caveat).
 """
 import json
 import logging
@@ -22,25 +36,55 @@ def extract_frames(
     video_path: str,
     output_dir: str,
     interval_seconds: int = 2,
+    quality: Optional[int] = None,
+    max_width: Optional[int] = None,
+    keyframes_only: Optional[bool] = None,
 ) -> List[FrameInfo]:
     """
     Extract one frame every *interval_seconds* from *video_path* into
     *output_dir* using FFmpeg.
 
     Returns a sorted list of (frame_number, timestamp_seconds, file_path).
+
+    Tunables (also via env / Config):
+      quality        - FFmpeg -q:v (lower = better, slower). Default 4.
+      max_width      - downscale frames wider than this (0 = keep source size).
+      keyframes_only - decode only keyframes (huge speedup when the GOP matches
+                       the sampling interval; may duplicate a frame if a 2s
+                       window has no keyframe). Default False.
     """
+    from .config import Config
+
+    if quality is None:
+        quality = Config.FRAME_EXTRACT_QUALITY
+    if max_width is None:
+        max_width = Config.FRAME_EXTRACT_MAX_WIDTH
+    if keyframes_only is None:
+        keyframes_only = Config.FRAME_EXTRACT_KEYFRAMES_ONLY
+
     os.makedirs(output_dir, exist_ok=True)
     pattern = os.path.join(output_dir, "frame_%06d.jpg")
 
     # fps=1/N  → one frame per N seconds
-    vf_filter = f"fps=1/{interval_seconds}"
+    vf_parts = [f"fps=1/{interval_seconds}"]
+    if max_width and max_width > 0:
+        # Only downscale; never upscale. YOLO runs at IMGSZ=640, so feeding
+        # 4K/1080p frames only wastes encode time and disk.
+        vf_parts.append(f"scale='min(iw,{max_width})':-2")
+    vf_filter = ",".join(vf_parts)
 
     cmd = [
         "ffmpeg",
         "-y",                  # overwrite without asking
+    ]
+    if keyframes_only:
+        cmd += ["-skip_frame", "nokey"]
+    cmd += [
         "-i", video_path,
+        "-an",                 # ignore audio (no decode cost)
+        "-sn", "-dn",          # ignore subtitles / data streams
         "-vf", vf_filter,
-        "-q:v", "2",           # JPEG quality (2 = near-lossless)
+        "-q:v", str(quality),  # JPEG quality (4 = good + faster than 2)
         pattern,
     ]
 
@@ -139,8 +183,9 @@ def extract_single_frame(
         "-y",
         "-ss", str(timestamp_seconds),
         "-i", video_path,
+        "-an",
         "-frames:v", "1",
-        "-q:v", "2",
+        "-q:v", "4",
         output_path,
     ]
     result = subprocess.run(
