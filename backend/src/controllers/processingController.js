@@ -1,5 +1,6 @@
 'use strict';
 
+const mongoose = require('mongoose');
 const Job = require('../models/Job');
 const Video = require('../models/Video');
 const Detection = require('../models/Detection');
@@ -177,6 +178,14 @@ async function retryJob(req, res, next) {
       await Video.findByIdAndUpdate(original.videoId, { processingStatus: 'queued' });
     }
 
+    if (original.kind === 'face_enroll' && original.personId) {
+      const Person = require('../models/Person');
+      await Person.updateOne(
+        { _id: original.personId },
+        { $set: { status: 'pending', error: null } }
+      );
+    }
+
     return res.status(201).json({ success: true, data: { job: retried } });
   } catch (err) {
     next(err);
@@ -191,11 +200,18 @@ async function listJobs(req, res, next) {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
+    const baseFilter = { userId: new mongoose.Types.ObjectId(req.user.id) };
     const filter = { userId: req.user.id };
-    if (req.query.status) filter.status = req.query.status;
-    if (req.query.kind) filter.kind = req.query.kind;
+    if (req.query.status && req.query.status !== 'all') filter.status = req.query.status;
+    if (req.query.kind && req.query.kind !== 'all') filter.kind = req.query.kind;
+    if (req.query.videoId) {
+      if (!mongoose.isValidObjectId(req.query.videoId)) {
+        return res.status(400).json({ success: false, message: 'Invalid videoId' });
+      }
+      filter.videoId = req.query.videoId;
+    }
 
-    const [jobs, total] = await Promise.all([
+    const [jobs, total, grouped] = await Promise.all([
       Job.find(filter)
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -204,12 +220,23 @@ async function listJobs(req, res, next) {
         .populate('personId', 'name status thumbnailPath')
         .lean(),
       Job.countDocuments(filter),
+      Job.aggregate([
+        { $match: baseFilter },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
     ]);
+
+    const counts = { total: 0, queued: 0, processing: 0, completed: 0, failed: 0, cancelled: 0 };
+    for (const row of grouped) {
+      counts.total += row.count;
+      if (row._id && counts[row._id] !== undefined) counts[row._id] = row.count;
+    }
 
     return res.json({
       success: true,
       data: {
         jobs,
+        counts,
         pagination: { page, limit, total, pages: Math.ceil(total / limit) },
       },
     });
@@ -230,7 +257,7 @@ async function claimJob(req, res, next) {
     // Atomically find the oldest queued job and flip it to processing
     const job = await Job.findOneAndUpdate(
       { status: 'queued' },
-      { $set: { status: 'processing', claimedAt: new Date(), workerPid: req.body.pid || null } },
+      { $set: { status: 'processing', claimedAt: new Date(), workerPid: req.body?.pid || null } },
       { sort: { createdAt: 1 }, new: true }
     );
 

@@ -10,4 +10,10 @@ export const searchApi = {
     apiClient
       .get('/search/history', { params: { page, limit } })
       .then((r) => r.data.data),
+
+  deleteHistoryItem: (id) =>
+    apiClient.delete(`/search/history/${id}`).then((r) => r.data.data),
+
+  clearHistory: () =>
+    apiClient.delete('/search/history').then((r) => r.data.data),
 };

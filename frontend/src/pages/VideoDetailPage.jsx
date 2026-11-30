@@ -3,21 +3,24 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowDown, ArrowUpDown, Cpu, XCircle, AlertCircle, RefreshCw,
   Clock, Play, ListVideo, Layers, ChevronDown, ChevronUp, Siren, Scissors,
-  Info, Filter, Activity, Car, AlertTriangle, ScanFace,
+  Info, Filter, Activity, Car, AlertTriangle, ScanFace, Eye, EyeOff, Pencil, Search,
 } from 'lucide-react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { useVideo, useProcessVideo } from '../hooks/useVideos';
 import { useCancelJob } from '../hooks/useJob';
-import { useUpdateIncident } from '../hooks/useIncidents';
+import { useUpdateIncident, useAddIncidentNote } from '../hooks/useIncidents';
 import Button from '../components/common/Button';
+import Badge, { StatusBadge } from '../components/common/Badge';
 import Spinner from '../components/common/Spinner';
-import Modal from '../components/common/Modal';
-import { StatusBadge } from '../components/common/Badge';
 import VideoMetaBadges from '../components/video/VideoMetaBadges';
 import ProcessingStatus from '../components/video/ProcessingStatus';
 import IncidentCard from '../components/detection/IncidentCard';
+import IncidentDetailModal from '../components/detection/IncidentDetailModal';
+import BoundingBoxOverlay from '../components/detection/BoundingBoxOverlay';
 import TrackTimeline from '../components/detection/TrackTimeline';
 import VideoPlayer from '../components/video/VideoPlayer';
+import VideoEditModal from '../components/video/VideoEditModal';
+import ProcessModal from '../components/video/ProcessModal';
 import EmptyState from '../components/common/EmptyState';
 import ClipModal from '../components/common/ClipModal';
 import PageHeader from '../components/layout/PageHeader';
@@ -127,9 +130,14 @@ export default function VideoDetailPage() {
   const videoRef = useRef(null);
   const navTimer = useRef(null);
 
-  // Clip modal state
+  // Clip modal & detail/edit/process modal states
   const [clipTarget, setClipTarget] = useState(null);   // { incident?, startTime, endTime, title? }
-  const [reprocessOpen, setReprocessOpen] = useState(false);
+  const [processModalMode, setProcessModalMode] = useState(null); // 'process' | 'reprocess' | null
+  const [editOpen, setEditOpen] = useState(false);
+  const [incidentDetail, setIncidentDetail] = useState(null);
+  const [showBoxes, setShowBoxes] = useState(true);
+  const [detTypeFilter, setDetTypeFilter] = useState('all');
+  const [detSearch, setDetSearch] = useState('');
 
   // data shape: { video: {...} }
   const { data: videoData, isLoading: videoLoading, isError: videoError, refetch } = useVideo(id);
@@ -138,6 +146,7 @@ export default function VideoDetailPage() {
   const processMutation = useProcessVideo();
   const cancelMutation  = useCancelJob();
   const updateIncidentMutation = useUpdateIncident();
+  const addIncidentNoteMutation = useAddIncidentNote();
 
   const queryClient = useQueryClient();
   const [faceJobId, setFaceJobId] = useState(null);
@@ -177,14 +186,35 @@ export default function VideoDetailPage() {
   }, [faceJob?.status, id, queryClient, faceJob]);
 
   const triageIncident = (incident, patch) =>
-    updateIncidentMutation.mutate({ id: incident._id, ...patch });
+    updateIncidentMutation.mutate(
+      { id: incident._id, ...patch },
+      {
+        onSuccess: (res) => {
+          if (incidentDetail && res?.incident) setIncidentDetail(res.incident);
+        },
+      }
+    );
+
+  const addIncidentNote = (incident, text, options = {}) => {
+    addIncidentNoteMutation.mutate(
+      { id: incident._id, text },
+      {
+        onSuccess: (res) => {
+          if (incidentDetail && res?.notes) {
+            setIncidentDetail((prev) => (prev ? { ...prev, notes: res.notes } : prev));
+          }
+          options.onSuccess?.(res);
+        },
+      }
+    );
+  };
 
   // Poll for the active job for this video — fast poll while active
   const { data: jobsData } = useQuery({
     queryKey: ['jobs', { videoId: id }],
     queryFn: async () => {
       const { jobsApi } = await import('../api/jobs');
-      return jobsApi.getJobs();
+      return jobsApi.getJobs({ videoId: id, limit: 20 });
     },
     enabled: !!id,
     refetchInterval: (query) => {
@@ -197,9 +227,9 @@ export default function VideoDetailPage() {
     },
   });
 
-  // Find the latest job for this video
+  // Find the latest video-analysis job for this video
   const job = (jobsData?.jobs ?? [])
-    .filter((j) => String(j.videoId?._id ?? j.videoId) === String(id))
+    .filter((j) => String(j.videoId?._id ?? j.videoId) === String(id) && (j.kind ?? 'video') === 'video')
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
 
   // Refetch video when job completes to update processingStatus badge
@@ -264,12 +294,16 @@ export default function VideoDetailPage() {
           bestThumb: det.thumbnailPath,
           bestConf: det.confidence ?? 0,
           attributes: det.attributes ?? {},
+          face: det.face ?? null,
         });
       }
       const grp = map.get(key);
       grp.dets.push(det);
       if (det.timestamp < grp.firstSeen) grp.firstSeen = det.timestamp;
       if (det.timestamp > grp.lastSeen) grp.lastSeen = det.timestamp;
+      if (det.face?.personName && !grp.face?.personName) {
+        grp.face = det.face;
+      }
       if ((det.confidence ?? 0) > grp.bestConf) {
         grp.bestConf = det.confidence ?? 0;
         grp.bestThumb = det.thumbnailPath;
@@ -278,6 +312,49 @@ export default function VideoDetailPage() {
     }
     return Array.from(map.values()).sort((a, b) => a.firstSeen - b.firstSeen);
   }, [timelineItems]);
+
+  const detectionTypeCounts = useMemo(() => {
+    const counts = { all: groupedByTrack.length };
+    for (const grp of groupedByTrack) {
+      const t = grp.objectType || 'other';
+      counts[t] = (counts[t] ?? 0) + 1;
+    }
+    return counts;
+  }, [groupedByTrack]);
+
+  const visibleTracks = useMemo(() => {
+    const q = detSearch.trim().toLowerCase();
+    return groupedByTrack.filter((grp) => {
+      if (detTypeFilter !== 'all' && grp.objectType !== detTypeFilter) return false;
+      if (!q) return true;
+      const trackMatch = String(grp.trackId || '').toLowerCase().includes(q);
+      const typeMatch = String(grp.objectType || '').toLowerCase().includes(q);
+      const faceMatch = String(grp.face?.personName || '').toLowerCase().includes(q);
+      const colorMatch = Object.values(grp.attributes || {}).some((v) =>
+        String(v || '').toLowerCase().includes(q)
+      );
+      return trackMatch || typeMatch || faceMatch || colorMatch;
+    });
+  }, [groupedByTrack, detTypeFilter, detSearch]);
+
+  // Active detections near the current playhead for the BoundingBoxOverlay
+  const activeFrameDetections = useMemo(() => {
+    if (!showBoxes || timelineItems.length === 0) return [];
+    const interval = job?.settings?.frameInterval ?? 2;
+    const maxWindow = Math.max(1.25, interval * 0.65);
+
+    let bestTimestamp = null;
+    let bestDiff = Infinity;
+    for (const det of timelineItems) {
+      const diff = Math.abs(det.timestamp - currentTime);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestTimestamp = det.timestamp;
+      }
+    }
+    if (bestTimestamp === null || bestDiff > maxWindow) return [];
+    return timelineItems.filter((det) => Math.abs(det.timestamp - bestTimestamp) < 0.05);
+  }, [showBoxes, timelineItems, currentTime, job?.settings?.frameInterval]);
 
   const incidentCounts = useMemo(() => {
     const counts = { all: incidents.length, fall: 0, accident: 0, other: 0 };
@@ -432,6 +509,13 @@ export default function VideoDetailPage() {
               src={playbackApi.streamUrl(id)}
               onTimeUpdate={setCurrentTime}
               onDuration={setPlayerDuration}
+              renderOverlay={(renderRect) => (
+                <BoundingBoxOverlay
+                  detections={activeFrameDetections}
+                  renderRect={renderRect}
+                  videoResolution={video.resolution}
+                />
+              )}
             />
           </div>
 
@@ -446,8 +530,29 @@ export default function VideoDetailPage() {
               <span className="tabular-nums">
                 {formatTimestamp(video.duration || playerDuration || 0)}
               </span>
+              {timelineItems.length > 0 && showBoxes && activeFrameDetections.length > 0 && (
+                <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                  {activeFrameDetections.length} box{activeFrameDetections.length === 1 ? '' : 'es'}
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-1.5">
+              {timelineItems.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowBoxes((v) => !v)}
+                  aria-pressed={showBoxes}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    showBoxes
+                      ? 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                      : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
+                  }`}
+                  title="Toggle detection bounding boxes on video"
+                >
+                  {showBoxes ? <Eye size={13} /> : <EyeOff size={13} />}
+                  Boxes
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => scrollToSection('timeline')}
@@ -466,7 +571,18 @@ export default function VideoDetailPage() {
         {/* Right: metadata + processing */}
         <aside id="details" className="scroll-mt-24 space-y-4">
           <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-            <h3 className="mb-4 text-sm font-semibold text-gray-900">Video information</h3>
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-gray-900">Video information</h3>
+              <button
+                type="button"
+                onClick={() => setEditOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800"
+                title="Edit video metadata"
+              >
+                <Pencil size={12} />
+                Edit
+              </button>
+            </div>
             <VideoMetaBadges video={video} />
           </div>
 
@@ -485,7 +601,7 @@ export default function VideoDetailPage() {
                 <Button
                   icon={Cpu}
                   size="sm"
-                  onClick={() => processMutation.mutate(id)}
+                  onClick={() => setProcessModalMode('process')}
                   isLoading={processMutation.isPending}
                   className="flex-1"
                 >
@@ -497,7 +613,7 @@ export default function VideoDetailPage() {
                   icon={RefreshCw}
                   size="sm"
                   variant="secondary"
-                  onClick={() => setReprocessOpen(true)}
+                  onClick={() => setProcessModalMode('reprocess')}
                   disabled={canCancel}
                   isLoading={processMutation.isPending}
                 >
@@ -687,6 +803,7 @@ export default function VideoDetailPage() {
                           incident={inc}
                           onJump={handleSeek}
                           onTriage={triageIncident}
+                          onOpenDetails={(incident) => setIncidentDetail(incident)}
                           isTriaging={
                             updateIncidentMutation.isPending &&
                             updateIncidentMutation.variables?.id === inc._id
@@ -721,17 +838,73 @@ export default function VideoDetailPage() {
                 />
               ) : (
                 <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {Object.entries(detectionTypeCounts).map(([typeKey, count]) => {
+                        const active = detTypeFilter === typeKey;
+                        return (
+                          <button
+                            key={typeKey}
+                            type="button"
+                            onClick={() => setDetTypeFilter(typeKey)}
+                            aria-pressed={active}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium capitalize transition-colors ${
+                              active
+                                ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
+                                : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                            }`}
+                          >
+                            {typeKey === 'all' ? 'All' : typeKey}
+                            <span
+                              className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                                active ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="relative w-full sm:w-56">
+                      <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        type="search"
+                        value={detSearch}
+                        onChange={(e) => setDetSearch(e.target.value)}
+                        placeholder="Filter by track, person, color…"
+                        aria-label="Filter detections"
+                        className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-8 pr-3 text-xs text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      />
+                    </div>
+                  </div>
+
                   <p className="text-xs text-gray-400">
-                    {groupedByTrack.length} object{groupedByTrack.length !== 1 ? 's' : ''} detected
+                    Showing {visibleTracks.length} of {groupedByTrack.length} object{groupedByTrack.length !== 1 ? 's' : ''}
                     {' · '}{timelineItems.length} total frame detection{timelineItems.length !== 1 ? 's' : ''}
                   </p>
-                  {groupedByTrack.map((grp) => (
-                    <DetectionGroup
-                      key={grp.trackId ?? grp.dets[0]?._id}
-                      group={grp}
-                      onSeek={handleSeek}
-                    />
-                  ))}
+                  {visibleTracks.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-gray-200 py-8 text-center">
+                      <Filter size={18} className="text-gray-300" />
+                      <p className="text-sm font-medium text-gray-500">No objects match these filters</p>
+                      <button
+                        type="button"
+                        onClick={() => { setDetTypeFilter('all'); setDetSearch(''); }}
+                        className="text-xs font-medium text-blue-600 hover:text-blue-800"
+                      >
+                        Clear filters
+                      </button>
+                    </div>
+                  ) : (
+                    visibleTracks.map((grp) => (
+                      <DetectionGroup
+                        key={grp.trackId ?? grp.dets[0]?._id}
+                        group={grp}
+                        onSeek={handleSeek}
+                      />
+                    ))
+                  )}
                 </>
               )}
             </div>
@@ -764,36 +937,40 @@ export default function VideoDetailPage() {
         duration={video.duration || playerDuration || 0}
       />
 
-      {/* Reprocess confirmation — re-runs detection and replaces the results */}
-      <Modal
-        isOpen={reprocessOpen}
-        onClose={() => setReprocessOpen(false)}
-        title="Reprocess video"
-        size="sm"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setReprocessOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              icon={RefreshCw}
-              onClick={() => {
-                setReprocessOpen(false);
-                processMutation.mutate(id);
-              }}
-              isLoading={processMutation.isPending}
-            >
-              Reprocess
-            </Button>
-          </>
+      {/* Edit video metadata modal */}
+      <VideoEditModal
+        isOpen={editOpen}
+        onClose={() => setEditOpen(false)}
+        video={video}
+      />
+
+      {/* Incident detail / notes modal */}
+      <IncidentDetailModal
+        incident={
+          incidentDetail
+            ? incidents.find((i) => i._id === incidentDetail._id) ?? incidentDetail
+            : null
         }
-      >
-        <p className="text-sm text-gray-600">
-          Detection and tracking run again on this video, and the current
-          detections, events and incidents are replaced when the new run
-          finishes. This can take a few minutes.
-        </p>
-      </Modal>
+        onClose={() => setIncidentDetail(null)}
+        onTriage={triageIncident}
+        onNote={addIncidentNote}
+        pending={updateIncidentMutation.isPending}
+        notePending={addIncidentNoteMutation.isPending}
+        onJumpToPlayer={handleSeek}
+      />
+
+      {/* Process / Reprocess settings modal */}
+      <ProcessModal
+        isOpen={!!processModalMode}
+        onClose={() => setProcessModalMode(null)}
+        isReprocess={processModalMode === 'reprocess'}
+        isLoading={processMutation.isPending}
+        initialSettings={job?.settings}
+        onConfirm={(settings) => {
+          setProcessModalMode(null);
+          processMutation.mutate({ id, settings });
+        }}
+      />
     </div>
   );
 }
@@ -899,6 +1076,17 @@ function DetectionGroup({ group, onSeek }) {
             >
               {group.objectType}
             </span>
+            {group.face?.personName && (
+              <Badge variant="green" size="sm">
+                <ScanFace size={11} />
+                {group.face.personName}
+                {group.face.similarity != null && (
+                  <span className="opacity-75">
+                    {Math.round(group.face.similarity * 100)}%
+                  </span>
+                )}
+              </Badge>
+            )}
             <span className="text-xs text-gray-400">Track #{group.trackId}</span>
           </div>
           <div className="mt-1 flex flex-wrap gap-3 text-xs text-gray-500">
@@ -910,6 +1098,15 @@ function DetectionGroup({ group, onSeek }) {
             <span>Best conf: {formatConfidence(group.bestConf)}</span>
             {isPerson && attrs.shirtColor && attrs.shirtColor !== 'unknown' && (
               <span>Shirt: {attrs.shirtColor}</span>
+            )}
+            {isPerson && attrs.pantColor && attrs.pantColor !== 'unknown' && (
+              <span>Pants: {attrs.pantColor}</span>
+            )}
+            {isPerson && attrs.hairColor && attrs.hairColor !== 'unknown' && (
+              <span>Hair: {attrs.hairColor}{attrs.hairType && attrs.hairType !== 'unknown' ? ` (${attrs.hairType})` : ''}</span>
+            )}
+            {isPerson && attrs.skinColor && attrs.skinColor !== 'unknown' && (
+              <span>Skin: {attrs.skinColor}</span>
             )}
             {isVehicle && attrs.vehicleColor && attrs.vehicleColor !== 'unknown' && (
               <span>Color: {attrs.vehicleColor}</span>

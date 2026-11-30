@@ -24,6 +24,29 @@ function isObjectId(value) {
   return mongoose.isValidObjectId(value);
 }
 
+/**
+ * Resolve a stored thumbnail path (e.g. "../backend/uploads/faces/samples/…")
+ * to an absolute path under the uploads directory.
+ */
+function resolveUploadPath(storedPath) {
+  if (!storedPath) return null;
+  const normalized = String(storedPath).replace(/\\/g, '/');
+  const marker = normalized.includes('faces/') ? 'faces/' : 'thumbnails/';
+  const idx = normalized.indexOf(marker);
+  if (idx === -1) return null;
+  return path.join(__dirname, '..', '..', 'uploads', normalized.slice(idx));
+}
+
+function uploadFileExists(storedPath) {
+  const abs = resolveUploadPath(storedPath);
+  if (!abs) return false;
+  try {
+    return fs.existsSync(abs);
+  } catch {
+    return false;
+  }
+}
+
 function publicPerson(person) {
   const obj = person.toObject ? person.toObject() : { ...person };
   delete obj.embedding;
@@ -47,13 +70,16 @@ async function purgePersonSamples(userId, personId) {
   ).catch(() => {});
 }
 
-async function enqueueFaceJob({ userId, kind, personId, imagePath }) {
+async function enqueueFaceJob({ userId, kind, personId, imagePath, sourceSampleId }) {
+  const payload = personId ? { imagePath, personId } : { imagePath };
+  if (sourceSampleId) payload.sourceSampleId = sourceSampleId;
+
   return Job.create({
     userId,
     kind,
     personId: personId || null,
     status: 'queued',
-    payload: personId ? { imagePath, personId } : { imagePath },
+    payload,
     settings: {},
   });
 }
@@ -161,6 +187,7 @@ async function createPersonFromSample(req, res, next) {
       kind: 'face_enroll',
       personId: person._id,
       imagePath: person.sourceImagePath,
+      sourceSampleId: sample._id,
     });
 
     return res.status(201).json({
@@ -398,6 +425,43 @@ async function listAppearances(req, res, next) {
         .lean(),
       FaceSample.countDocuments(filter),
     ]);
+
+    // Face crops can go missing while their database rows survive (for example
+    // when a samples directory is cleaned up by hand). Fall back to the person
+    // crop for the same track so the grid shows a usable image, not a broken
+    // card, and the user can still open the right moment in the video.
+    const missingThumbs = samples.filter((sample) => !uploadFileExists(sample.thumbnailPath));
+    if (missingThumbs.length) {
+      const pairs = missingThumbs
+        .map((sample) => ({
+          videoId: sample.videoId?._id ?? sample.videoId,
+          trackId: sample.trackId,
+        }))
+        .filter((pair) => pair.videoId && pair.trackId);
+
+      if (pairs.length) {
+        const detections = await Detection.find({
+          $or: pairs.map(({ videoId, trackId }) => ({ videoId, trackId })),
+        })
+          .select('videoId trackId thumbnailPath timestamp')
+          .sort({ timestamp: 1 })
+          .lean();
+
+        const fallbackByTrack = new Map();
+        for (const det of detections) {
+          const key = `${det.videoId}:${det.trackId}`;
+          if (det.thumbnailPath && !fallbackByTrack.has(key)) {
+            fallbackByTrack.set(key, det.thumbnailPath);
+          }
+        }
+
+        for (const sample of missingThumbs) {
+          const videoId = sample.videoId?._id ?? sample.videoId;
+          sample.fallbackThumbnailPath =
+            fallbackByTrack.get(`${videoId}:${sample.trackId}`) ?? null;
+        }
+      }
+    }
 
     return res.json({
       success: true,

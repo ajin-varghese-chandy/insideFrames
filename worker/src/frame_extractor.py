@@ -35,7 +35,7 @@ FrameInfo = Tuple[int, float, str]
 def extract_frames(
     video_path: str,
     output_dir: str,
-    interval_seconds: int = 2,
+    interval_seconds: float = 2.0,
     quality: Optional[int] = None,
     max_width: Optional[int] = None,
     keyframes_only: Optional[bool] = None,
@@ -65,8 +65,9 @@ def extract_frames(
     os.makedirs(output_dir, exist_ok=True)
     pattern = os.path.join(output_dir, "frame_%06d.jpg")
 
+    interval_seconds = max(0.1, float(interval_seconds))
     # fps=1/N  → one frame per N seconds
-    vf_parts = [f"fps=1/{interval_seconds}"]
+    vf_parts = [f"fps=1/{interval_seconds:g}"]
     if max_width and max_width > 0:
         # Only downscale; never upscale. YOLO runs at IMGSZ=640, so feeding
         # 4K/1080p frames only wastes encode time and disk.

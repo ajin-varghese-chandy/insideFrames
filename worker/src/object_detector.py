@@ -22,8 +22,13 @@ SUPPORTED_CLASS_MAP: Dict[str, str] = {
     "truck": "truck",
     "bus": "bus",
     "bicycle": "bicycle",
-    "dog": "dog",
-    "cat": "cat",
+    "bird": "animal",
+    "cat": "animal",
+    "dog": "animal",
+    "horse": "animal",
+    "sheep": "animal",
+    "cow": "animal",
+    "bear": "animal",
 }
 
 

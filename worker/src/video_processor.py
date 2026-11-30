@@ -122,9 +122,9 @@ def _run_pipeline(
     update_progress(job_id, 10, stage="Thumbnail ready", db=db)
 
     # ── Stage 3: Frame extraction (10 → 25%) ─────────────────────────────
-    interval = int(settings.get("frameInterval", Config.FRAME_INTERVAL))
-    update_progress(job_id, 10, stage=f"Extracting frames  (every {interval}s)", db=db)
-    logger.info("[%s] Extracting frames every %ds …", job_id, interval)
+    interval = max(0.1, float(settings.get("frameInterval", Config.FRAME_INTERVAL)))
+    update_progress(job_id, 10, stage=f"Extracting frames  (every {interval:g}s)", db=db)
+    logger.info("[%s] Extracting frames every %gs …", job_id, interval)
 
     frames = extract_frames(video_path, frames_dir, interval_seconds=interval)
 
@@ -189,6 +189,7 @@ def _run_pipeline(
             batch_detections = detector.detect_batch(paths_batch)
 
             for (frame_num, timestamp, _, img), raw_dets in zip(loaded, batch_detections):
+                img_h, img_w = img.shape[:2]
                 tracked = tracker.update(raw_dets, img)
 
                 for det in tracked:
@@ -228,6 +229,10 @@ def _run_pipeline(
                             "y":      det.bbox[1],
                             "width":  det.bbox[2],
                             "height": det.bbox[3],
+                        },
+                        "frameSize": {
+                            "width":  int(img_w),
+                            "height": int(img_h),
                         },
                         "confidence":    det.confidence,
                         "attributes":    {},          # filled after future resolves

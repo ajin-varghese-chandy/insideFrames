@@ -45,6 +45,10 @@ const detectionSchema = new mongoose.Schema(
       width:  { type: Number, required: true },
       height: { type: Number, required: true },
     },
+    frameSize: {
+      width:  { type: Number, default: null },
+      height: { type: Number, default: null },
+    },
     confidence: {
       type: Number,
       required: true,

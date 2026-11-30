@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ScanFace, UserPlus, Search, Upload, Trash2, Pencil, RefreshCw,
-  ImageOff, Users, Sparkles, Play, AlertCircle, CheckCircle2, Clock,
+  ImageOff, Users, Sparkles, Play, AlertCircle, CheckCircle2, Clock, Eye,
 } from 'lucide-react';
+import { videosApi } from '../api/videos';
 
 import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
@@ -16,7 +17,7 @@ import MetricCard from '../components/common/MetricCard';
 import PageHeader from '../components/layout/PageHeader';
 
 import { facesApi } from '../api/faces';
-import { faceImageUrl } from '../utils/thumbnails';
+import { faceImageUrl, detectionThumbnailUrl } from '../utils/thumbnails';
 import { formatRelative, formatTimestamp } from '../utils/formatters';
 
 const TABS = [
@@ -36,14 +37,18 @@ function StatusBadge({ status }) {
   return <Badge variant={meta.variant} size="sm" dot>{meta.label}</Badge>;
 }
 
-function FaceImage({ src, alt, className = '', iconSize = 28 }) {
+function FaceImage({ src, fallbackSrc, alt, className = '', iconSize = 28 }) {
   const [error, setError] = useState(false);
+  const [usingFallback, setUsingFallback] = useState(false);
 
   useEffect(() => {
     setError(false);
-  }, [src]);
+    setUsingFallback(false);
+  }, [src, fallbackSrc]);
 
-  if (!src || error) {
+  const effectiveSrc = usingFallback ? fallbackSrc : src;
+
+  if (!effectiveSrc || error) {
     return (
       <div className={`flex items-center justify-center bg-gray-100 ${className}`}>
         <ImageOff size={iconSize} className="text-gray-300" />
@@ -53,11 +58,18 @@ function FaceImage({ src, alt, className = '', iconSize = 28 }) {
 
   return (
     <img
-      src={src}
+      src={effectiveSrc}
       alt={alt}
       loading="lazy"
       className={`object-cover ${className}`}
-      onError={() => setError(true)}
+      onError={() => {
+        // A missing face crop falls back to the person crop for that track.
+        if (!usingFallback && fallbackSrc && fallbackSrc !== src) {
+          setUsingFallback(true);
+        } else {
+          setError(true);
+        }
+      }}
     />
   );
 }
@@ -227,7 +239,7 @@ function PersonFormModal({ isOpen, onClose, person, sample, onSaved }) {
 
 // ─── People tab ───────────────────────────────────────────────────────────────
 
-function PersonCard({ person, onEdit, onDelete }) {
+function PersonCard({ person, onEdit, onDelete, onViewAppearances }) {
   const fileRef = useRef(null);
   const queryClient = useQueryClient();
   const [error, setError] = useState(null);
@@ -274,7 +286,17 @@ function PersonCard({ person, onEdit, onDelete }) {
 
         {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
 
-        <div className="mt-auto flex items-center gap-1 pt-3">
+        <div className="mt-auto flex flex-wrap items-center gap-1 pt-3">
+          {person.status === 'ready' && (
+            <button
+              type="button"
+              onClick={onViewAppearances}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50"
+              title="View appearances in footage"
+            >
+              <Eye size={13} /> Sightings
+            </button>
+          )}
           <button
             type="button"
             onClick={onEdit}
@@ -317,7 +339,7 @@ function PersonCard({ person, onEdit, onDelete }) {
   );
 }
 
-function PeopleTab({ onRegister }) {
+function PeopleTab({ onRegister, onViewAppearances }) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
@@ -393,6 +415,7 @@ function PeopleTab({ onRegister }) {
               person={person}
               onEdit={() => setEditing(person)}
               onDelete={() => setDeleting(person)}
+              onViewAppearances={() => onViewAppearances(person._id)}
             />
           ))}
         </div>
@@ -694,9 +717,9 @@ function SearchResults({ results }) {
 
 const PER_PAGE = 24;
 
-function AppearancesTab() {
+function AppearancesTab({ personId, onPersonChange }) {
   const navigate = useNavigate();
-  const [personId, setPersonId] = useState('');
+  const [videoId, setVideoId] = useState('');
   const [matched, setMatched] = useState('all');
   const [page, setPage] = useState(1);
   const [registerSample, setRegisterSample] = useState(null);
@@ -706,13 +729,20 @@ function AppearancesTab() {
     queryFn: () => facesApi.listPeople(),
   });
 
+  const { data: videosData } = useQuery({
+    queryKey: ['videos', 'facesFilter'],
+    queryFn: () => videosApi.getVideos({ page: 1, limit: 100 }),
+    staleTime: 60_000,
+  });
+
   const params = useMemo(() => {
     const p = { page, limit: PER_PAGE };
     if (personId) p.personId = personId;
+    if (videoId) p.videoId = videoId;
     if (matched === 'matched') p.matched = 'true';
     if (matched === 'unmatched') p.matched = 'false';
     return p;
-  }, [page, personId, matched]);
+  }, [page, personId, videoId, matched]);
 
   const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['faces', 'appearances', params],
@@ -723,6 +753,7 @@ function AppearancesTab() {
 
   const samples = data?.samples ?? [];
   const pagination = data?.pagination;
+  const hasFilters = Boolean(personId || videoId || matched !== 'all');
 
   return (
     <div className="space-y-4">
@@ -730,12 +761,24 @@ function AppearancesTab() {
         <select
           aria-label="Filter by registered person"
           value={personId}
-          onChange={(e) => { setPersonId(e.target.value); setPage(1); }}
+          onChange={(e) => { onPersonChange(e.target.value); setPage(1); }}
           className="rounded-lg border border-gray-300 bg-white text-gray-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
         >
           <option value="">All people</option>
           {(peopleData?.people ?? []).map((p) => (
             <option key={p._id} value={p._id}>{p.name}</option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by video"
+          value={videoId}
+          onChange={(e) => { setVideoId(e.target.value); setPage(1); }}
+          className="max-w-xs rounded-lg border border-gray-300 bg-white text-gray-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+        >
+          <option value="">All videos</option>
+          {(videosData?.videos ?? []).map((v) => (
+            <option key={v._id} value={v._id}>{v.originalName}</option>
           ))}
         </select>
 
@@ -766,10 +809,10 @@ function AppearancesTab() {
       ) : samples.length === 0 ? (
         <EmptyState
           icon={ScanFace}
-          title={personId || matched !== 'all' ? 'No faces match these filters' : 'No faces detected yet'}
-          description={personId || matched !== 'all' ? 'Clear the filters to see all detected faces.' : 'Process a video or extract its faces to see detected faces here.'}
-          action={(personId || matched !== 'all') && (
-            <Button variant="secondary" onClick={() => { setPersonId(''); setMatched('all'); setPage(1); }}>
+          title={hasFilters ? 'No faces match these filters' : 'No faces detected yet'}
+          description={hasFilters ? 'Clear the filters to see all detected faces.' : 'Process a video or extract its faces to see detected faces here.'}
+          action={hasFilters && (
+            <Button variant="secondary" onClick={() => { onPersonChange(''); setVideoId(''); setMatched('all'); setPage(1); }}>
               Clear filters
             </Button>
           )}
@@ -793,6 +836,7 @@ function AppearancesTab() {
                   >
                     <FaceImage
                       src={faceImageUrl(sample.thumbnailPath)}
+                      fallbackSrc={detectionThumbnailUrl(sample.fallbackThumbnailPath)}
                       alt={sample.personName || 'Detected face'}
                       className="h-full w-full transition-transform group-hover:scale-105"
                       iconSize={24}
@@ -816,17 +860,23 @@ function AppearancesTab() {
                         <Play size={10} />
                         {formatTimestamp(sample.timestamp)}
                       </p>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setRegisterSample(sample);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-blue-600 hover:bg-blue-50"
-                        title="Register this face as a person"
-                      >
-                        <UserPlus size={11} /> Register
-                      </button>
+                      {!sample.personId ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRegisterSample(sample);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-blue-600 hover:bg-blue-50"
+                          title="Register this face as a person"
+                        >
+                          <UserPlus size={11} /> Register
+                        </button>
+                      ) : sample.similarity != null ? (
+                        <span className="text-[10px] font-medium text-green-700">
+                          {Math.round(sample.similarity * 100)}% match
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                 </article>
@@ -858,6 +908,7 @@ function AppearancesTab() {
 
 export default function FacesPage() {
   const [tab, setTab] = useState('people');
+  const [selectedPersonId, setSelectedPersonId] = useState('');
   const [registerOpen, setRegisterOpen] = useState(false);
 
   const { data: stats } = useQuery({
@@ -865,6 +916,11 @@ export default function FacesPage() {
     queryFn: () => facesApi.stats(),
     refetchInterval: 15_000,
   });
+
+  const openPersonAppearances = (id) => {
+    setSelectedPersonId(id);
+    setTab('appearances');
+  };
 
   return (
     <div className="space-y-6">
@@ -900,9 +956,9 @@ export default function FacesPage() {
         ))}
       </div>
 
-      {tab === 'people' && <PeopleTab onRegister={() => setRegisterOpen(true)} />}
+      {tab === 'people' && <PeopleTab onRegister={() => setRegisterOpen(true)} onViewAppearances={openPersonAppearances} />}
       {tab === 'search' && <SearchTab />}
-      {tab === 'appearances' && <AppearancesTab />}
+      {tab === 'appearances' && <AppearancesTab personId={selectedPersonId} onPersonChange={setSelectedPersonId} />}
 
       <PersonFormModal isOpen={registerOpen} onClose={() => setRegisterOpen(false)} />
     </div>

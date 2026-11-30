@@ -72,6 +72,11 @@ def purge_previous_results(db: Database, video_id: str, current_job_id: str = No
             jid = str(job["_id"])
             if current_job_id and jid == str(current_job_id):
                 continue
+            # Never delete a directory that still backs face samples. If the
+            # database delete above missed a row (or the samples were written by
+            # another pass), removing the files would leave broken thumbnails.
+            if db.facesamples.count_documents({"jobId": job["_id"]}, limit=1):
+                continue
             sample_dir = os.path.join(Config.FACE_DIR, "samples", jid)
             if os.path.isdir(sample_dir):
                 shutil.rmtree(sample_dir, ignore_errors=True)

@@ -118,7 +118,7 @@ function VideoFilter({ library, selectedIds, onChange }) {
 }
 
 export default function SearchForm({
-  library, filters, onChange, onSearch, isLoading, advancedOpen, onToggleAdvanced, focusRef,
+  library, people = [], filters, onChange, onSearch, isLoading, advancedOpen, onToggleAdvanced, focusRef,
 }) {
   const set = (key, value) => onChange({ ...filters, [key]: value });
   const objectType = filters.object_types[0] ?? '';
@@ -134,6 +134,7 @@ export default function SearchForm({
     const next = { ...filters, object_types: value ? [value] : [] };
     if (value && value !== 'Person') {
       PERSON_FILTERS.forEach(({ key }) => { next[key] = ''; });
+      next.person_id = '';
     }
     if (value && !VEHICLE_TYPES.includes(value)) next.vehicle_color = '';
     onChange(next);
@@ -258,6 +259,21 @@ export default function SearchForm({
                 <fieldset className="min-w-0 md:col-span-2">
                   <legend className="mb-2 text-sm font-medium text-gray-700">Appearance</legend>
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {showPersonFilters && people.length > 0 && (
+                      <label className={LABEL_CLASS}>
+                        <span>Registered person</span>
+                        <select
+                          value={filters.person_id}
+                          onChange={(e) => set('person_id', e.target.value)}
+                          className={FIELD_CLASS}
+                        >
+                          <option value="">Anyone</option>
+                          {people.map((p) => (
+                            <option key={p._id} value={p._id}>{p.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     {showPersonFilters && PERSON_FILTERS.map(({ key, label, options }) => (
                       <AttributeSelect key={key} label={label} options={options} value={filters[key]} onChange={(value) => set(key, value)} />
                     ))}

@@ -27,7 +27,7 @@ const TYPE_META = {
   },
 };
 
-export default function IncidentCard({ incident, onJump, onMakeClip, onTriage, isTriaging }) {
+export default function IncidentCard({ incident, onJump, onMakeClip, onTriage, onOpenDetails, isTriaging }) {
   const [imgError, setImgError] = useState(false);
 
   const meta = TYPE_META[incident.type] ?? TYPE_META.other;
@@ -134,6 +134,15 @@ export default function IncidentCard({ incident, onJump, onMakeClip, onTriage, i
             {windowSeconds > 0 ? `${Math.round(windowSeconds)}s window` : 'Instant event'}
           </span>
           <div className="flex items-center gap-1.5">
+            {onOpenDetails && (
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={() => onOpenDetails(incident)}
+              >
+                Details
+              </Button>
+            )}
             <Button
               size="xs"
               icon={Scissors}

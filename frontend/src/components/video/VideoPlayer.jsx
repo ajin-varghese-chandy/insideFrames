@@ -36,7 +36,7 @@ const fmt = (s) => {
  */
 const VideoPlayer = forwardRef(function VideoPlayer(
   { src, poster, autoPlay = false, onTimeUpdate, onDuration, onEnded,
-    onReady, onError, className = '' },
+    onReady, onError, renderOverlay, className = '' },
   ref,
 ) {
   const videoEl   = useRef(null);
@@ -56,6 +56,44 @@ const VideoPlayer = forwardRef(function VideoPlayer(
   const [controlsVisible, setControlsVisible] = useState(true);
   const [scrubTime, setScrubTime] = useState(null);   // hover preview time
   const [waiting, setWaiting]     = useState(false);   // buffering spinner
+  const [renderRect, setRenderRect] = useState(null);
+
+  const measureVideoRect = useCallback(() => {
+    const wrap = wrapRef.current;
+    const v = videoEl.current;
+    if (!wrap || !v) return;
+    const cw = wrap.clientWidth;
+    const ch = wrap.clientHeight;
+    const vw = v.videoWidth;
+    const vh = v.videoHeight;
+    if (!cw || !ch || !vw || !vh) {
+      setRenderRect(cw && ch ? { left: 0, top: 0, width: cw, height: ch } : null);
+      return;
+    }
+    const containerRatio = cw / ch;
+    const videoRatio = vw / vh;
+    let width, height, left, top;
+    if (videoRatio > containerRatio) {
+      width = cw;
+      height = cw / videoRatio;
+      left = 0;
+      top = (ch - height) / 2;
+    } else {
+      height = ch;
+      width = ch * videoRatio;
+      left = (cw - width) / 2;
+      top = 0;
+    }
+    setRenderRect({ left, top, width, height });
+  }, []);
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => measureVideoRect());
+    ro.observe(wrap);
+    return () => ro.disconnect();
+  }, [measureVideoRect]);
 
   // ── External API ─────────────────────────────────────────────────────
   useImperativeHandle(ref, () => ({
@@ -116,6 +154,7 @@ const VideoPlayer = forwardRef(function VideoPlayer(
     const d = e.currentTarget.duration || 0;
     setDuration(d);
     onDuration?.(d);
+    measureVideoRect();
   };
 
   const onTime = (e) => {
@@ -240,6 +279,9 @@ const VideoPlayer = forwardRef(function VideoPlayer(
       >
         Your browser does not support HTML5 video.
       </video>
+
+      {/* Optional overlay (e.g. bounding boxes) positioned over the rendered video rect */}
+      {renderOverlay && renderRect && renderOverlay(renderRect)}
 
       {/* Center play button (when paused) */}
       {!playing && !waiting && (

@@ -1,82 +1,127 @@
 import React from 'react';
 import { getObjectTypeStyle } from '../../utils/colors';
 
+const CAPITALIZE = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Other');
+
 /**
  * Renders bounding box overlays on top of a video element.
  *
+ * Supports both pixel coordinates (using `det.frameSize` or inferred from
+ * `videoResolution`) and normalized 0-1 coordinates.
+ *
  * Props:
- *   detections  - array of detection objects with bbox: { x, y, w, h } (normalized 0–1)
- *   videoWidth  - rendered width of the video element in pixels
- *   videoHeight - rendered height of the video element in pixels
+ *   detections       - active detection objects for the current timestamp
+ *   renderRect       - { left, top, width, height } of the actual rendered video area
+ *   videoResolution  - { width, height } of the source video (fallback for older detections)
+ *   maxExtractWidth  - worker FRAME_EXTRACT_MAX_WIDTH default (1280)
  */
-export default function BoundingBoxOverlay({ detections = [], videoWidth, videoHeight }) {
-  if (!videoWidth || !videoHeight || detections.length === 0) return null;
+export default function BoundingBoxOverlay({
+  detections = [],
+  renderRect,
+  videoResolution,
+  maxExtractWidth = 1280,
+}) {
+  if (!renderRect || !renderRect.width || !renderRect.height || detections.length === 0) {
+    return null;
+  }
+
+  // Infer source coordinate space width/height when `det.frameSize` is absent
+  const inferFrameDims = (det, bbox) => {
+    if (det.frameSize?.width && det.frameSize?.height) {
+      return { fw: det.frameSize.width, fh: det.frameSize.height };
+    }
+    const maxCoord = Math.max(
+      bbox.x + (bbox.width ?? bbox.w ?? 0),
+      bbox.y + (bbox.height ?? bbox.h ?? 0)
+    );
+    if (maxCoord <= 1.05) {
+      return { fw: 1, fh: 1 };
+    }
+    const vw = videoResolution?.width;
+    const vh = videoResolution?.height;
+    if (vw && vh) {
+      if (vw > maxExtractWidth) {
+        const scale = maxExtractWidth / vw;
+        return { fw: maxExtractWidth, fh: Math.round((vh * scale) / 2) * 2 };
+      }
+      return { fw: vw, fh: vh };
+    }
+    return { fw: renderRect.width, fh: renderRect.height };
+  };
 
   return (
     <svg
-      className="absolute inset-0 pointer-events-none"
-      width={videoWidth}
-      height={videoHeight}
-      viewBox={`0 0 ${videoWidth} ${videoHeight}`}
+      className="pointer-events-none absolute"
+      style={{
+        left: renderRect.left,
+        top: renderRect.top,
+        width: renderRect.width,
+        height: renderRect.height,
+      }}
+      viewBox={`0 0 ${renderRect.width} ${renderRect.height}`}
+      aria-hidden="true"
     >
-      {detections.map((det) => {
-        const bbox = det.bbox ?? det.bounding_box;
+      {detections.map((det, idx) => {
+        const bbox = det.boundingBox ?? det.bbox ?? det.bounding_box;
         if (!bbox) return null;
 
-        const type = det.object_type ?? det.type ?? 'Unknown';
-        const style = getObjectTypeStyle(type);
+        const rawW = bbox.width ?? bbox.w ?? 0;
+        const rawH = bbox.height ?? bbox.h ?? 0;
+        if (rawW <= 0 || rawH <= 0) return null;
 
-        // bbox values are normalized (0–1)
-        const x = bbox.x * videoWidth;
-        const y = bbox.y * videoHeight;
-        const w = bbox.w * videoWidth;
-        const h = bbox.h * videoHeight;
+        const { fw, fh } = inferFrameDims(det, bbox);
+        const scaleX = renderRect.width / fw;
+        const scaleY = renderRect.height / fh;
 
-        const colorClass = style.text.replace('text-', '');
-        // Map tailwind color intent to SVG stroke colors
-        const strokeMap = {
-          'blue-700': '#1d4ed8',
-          'green-700': '#15803d',
-          'orange-700': '#c2410c',
-          'red-700': '#b91c1c',
-          'purple-700': '#7e22ce',
-          'yellow-700': '#a16207',
-          'gray-700': '#374151',
-        };
-        const stroke = strokeMap[colorClass] ?? '#6366f1';
+        const x = bbox.x * scaleX;
+        const y = bbox.y * scaleY;
+        const w = rawW * scaleX;
+        const h = rawH * scaleY;
+
+        const rawType = det.objectType ?? det.object_type ?? det.type ?? 'other';
+        const style = getObjectTypeStyle(CAPITALIZE(rawType));
+        const stroke = style.hex ?? '#3b82f6';
+
+        const personName = det.face?.personName;
+        const trackPart = det.trackId ? `#${det.trackId}` : '';
+        const confPart = det.confidence != null ? ` ${Math.round(det.confidence * 100)}%` : '';
+        const labelText = personName
+          ? `${personName}${confPart}`
+          : `${CAPITALIZE(rawType)}${trackPart ? ` ${trackPart}` : ''}${confPart}`;
+
+        const labelW = Math.max(labelText.length * 6.5 + 12, 54);
+        const labelY = y >= 20 ? y - 19 : y + 2;
 
         return (
-          <g key={det.id ?? `${det.track_id}-${det.timestamp}`}>
+          <g key={det._id ?? det.id ?? `${det.trackId ?? 'det'}-${det.frameNumber ?? idx}`}>
             <rect
               x={x}
               y={y}
               width={w}
               height={h}
               fill="none"
-              stroke={stroke}
+              stroke={personName ? '#16a34a' : stroke}
               strokeWidth="2"
-              strokeDasharray="0"
-              rx="2"
+              rx="3"
             />
-            {/* Label */}
             <rect
               x={x}
-              y={y - 18}
-              width={Math.max(type.length * 7 + 12, 50)}
+              y={labelY}
+              width={labelW}
               height={18}
-              fill={stroke}
-              rx="2"
+              fill={personName ? '#16a34a' : stroke}
+              fillOpacity="0.9"
+              rx="3"
             />
             <text
               x={x + 6}
-              y={y - 5}
-              fill="white"
+              y={labelY + 13}
+              fill="#ffffff"
               fontSize="11"
               fontWeight="600"
-              fontFamily="system-ui, sans-serif"
+              fontFamily="system-ui, -apple-system, sans-serif"
             >
-              {type}
-              {det.confidence ? ` ${(det.confidence * 100).toFixed(0)}%` : ''}
+              {labelText}
             </text>
           </g>
         );

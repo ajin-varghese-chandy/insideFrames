@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { hashKey, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { hashKey, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { searchApi } from '../api/search';
 import { videosApi } from '../api/videos';
 
@@ -34,6 +34,26 @@ export function useSearchHistory() {
     queryKey: ['searchHistory'],
     queryFn: () => searchApi.getSearchHistory(),
     staleTime: 60_000,
+  });
+}
+
+export function useDeleteSearchHistoryItem() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id) => searchApi.deleteHistoryItem(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['searchHistory'] });
+    },
+  });
+}
+
+export function useClearSearchHistory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => searchApi.clearHistory(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['searchHistory'] });
+    },
   });
 }
 

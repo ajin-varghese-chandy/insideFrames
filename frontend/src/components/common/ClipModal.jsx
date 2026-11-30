@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Download, BookmarkPlus, X, Clock, Video, RefreshCw, Check } from 'lucide-react';
 import Modal from './Modal';
 import Button from './Button';
 import VideoPlayer from '../video/VideoPlayer';
 import { clipsApi } from '../../api/incidents';
 import { formatTimestamp } from '../../utils/formatters';
+
+function defaultTitle(incident, start, end) {
+  if (incident?.type === 'fall') return 'Fall incident';
+  if (incident?.type === 'accident') return 'Vehicle accident';
+  return `Clip ${formatTimestamp(start)}–${formatTimestamp(end)}`;
+}
 
 /**
  * Clip creation studio.
@@ -28,8 +35,10 @@ export default function ClipModal({
   initialEndTime = 15,
   duration = 0,
 }) {
+  const queryClient = useQueryClient();
   const [start, setStart] = useState(initialStartTime);
   const [end, setEnd] = useState(initialEndTime);
+  const [title, setTitle] = useState('');
   const [clipKey, setClipKey] = useState(0);       // forces <video> remount on window change
   const [dirty, setDirty] = useState(false);        // window edited but not re-generated
   const [saving, setSaving] = useState(false);
@@ -40,15 +49,17 @@ export default function ClipModal({
   // Reset state each time the modal opens
   useEffect(() => {
     if (isOpen) {
-      setStart(Math.max(0, initialStartTime));
+      const s = Math.max(0, initialStartTime);
+      setStart(s);
       setEnd(initialEndTime);
+      setTitle(defaultTitle(incident, s, initialEndTime));
       setClipKey((k) => k + 1);
       setDirty(false);
       setSaved(false);
       setError('');
-      setGenerating(false);
+      setGenerating(true);
     }
-  }, [isOpen, initialStartTime, initialEndTime]);
+  }, [isOpen, initialStartTime, initialEndTime, incident]);
 
   if (!isOpen || !videoId) return null;
 
@@ -87,14 +98,12 @@ export default function ClipModal({
       await clipsApi.saveClip({
         videoId,
         incidentId: incident?._id,
-        title:
-          incident?.type === 'fall'      ? 'Fall incident'   :
-          incident?.type === 'accident'  ? 'Vehicle accident' :
-          `Clip ${formatTimestamp(start)}–${formatTimestamp(end)}`,
+        title: title.trim() || defaultTitle(incident, start, end),
         startTime: start,
         endTime:   end,
       });
       setSaved(true);
+      queryClient.invalidateQueries({ queryKey: ['clips'] });
     } catch (err) {
       setError(err.response?.data?.message ?? 'Failed to save clip');
     } finally {
@@ -114,6 +123,22 @@ export default function ClipModal({
             <span className="text-xs truncate">{incident.description}</span>
           </div>
         )}
+
+        {/* ── Title ────────────────────────────────────────────── */}
+        <div>
+          <label htmlFor="clip-title" className="mb-1 block text-xs font-medium text-gray-600">
+            Clip title
+          </label>
+          <input
+            id="clip-title"
+            type="text"
+            value={title}
+            onChange={(e) => { setTitle(e.target.value); setSaved(false); }}
+            maxLength={200}
+            placeholder="Enter a title for this clip"
+            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
 
         {/* ── Clip window controls ─────────────────────────────── */}
         <div className="bg-gray-50 border border-gray-100 rounded-xl p-4 space-y-3">

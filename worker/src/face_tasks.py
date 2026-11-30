@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, List, Optional
 import cv2
 import numpy as np
 from bson import ObjectId
-from pymongo import UpdateOne
+from pymongo import UpdateMany, UpdateOne
 from pymongo.database import Database
 
 from .config import Config
@@ -83,20 +83,117 @@ def enroll_person(job: Dict[str, Any], db: Database) -> None:
     crop = engine.crop_face(img, face["bbox"], margin=0.45)
     portrait = _save_crop(crop, portrait_path) if crop is not None else None
 
+    embedding_list = [float(v) for v in face["embedding"]]
+    now = datetime.now(timezone.utc)
+
     db.people.update_one(
         {"_id": ObjectId(person_id)},
         {"$set": {
             "status": "ready",
-            "embedding": [float(v) for v in face["embedding"]],
+            "embedding": embedding_list,
             "faceScore": round(face["score"], 4),
             "thumbnailPath": portrait,
             "error": None,
-            "updatedAt": datetime.now(timezone.utc),
+            "updatedAt": now,
         }},
     )
 
+    _progress(job_id, 90, "Matching existing face samples", db)
+    matched_existing = _match_enrolled_person_to_samples(
+        db,
+        person_id=ObjectId(person_id),
+        embedding=face["embedding"],
+        source_sample_id=payload.get("sourceSampleId"),
+    )
+
     _progress(job_id, 100, "Face registered", db)
-    logger.info("[%s] Enrolled person %s (score %.2f).", job_id, person_id, face["score"])
+    logger.info(
+        "[%s] Enrolled person %s (score %.2f, matched %d existing sample(s)).",
+        job_id, person_id, face["score"], matched_existing,
+    )
+
+
+def _match_enrolled_person_to_samples(
+    db: Database,
+    person_id: ObjectId,
+    embedding: np.ndarray,
+    source_sample_id: Optional[str] = None,
+) -> int:
+    """
+    Match a newly enrolled person against already-extracted face samples for
+    the same user, updating FaceSample and Detection tags without needing to
+    re-run face extraction on every video.
+    """
+    person = db.people.find_one({"_id": person_id}, {"userId": 1, "name": 1})
+    if not person or not person.get("userId"):
+        return 0
+
+    user_oid = person["userId"]
+    person_name = person.get("name") or "Unknown"
+    threshold = Config.FACE_MATCH_THRESHOLD
+
+    samples = list(db.facesamples.find(
+        {"userId": user_oid, "embedding.0": {"$exists": True}},
+        {
+            "videoId": 1, "trackId": 1, "personId": 1,
+            "similarity": 1, "thumbnailPath": 1, "embedding": 1,
+        },
+    ).limit(50000))
+
+    sample_updates: List[UpdateOne] = []
+    detection_updates: List[UpdateOne] = []
+
+    for sample in samples:
+        is_source = source_sample_id and str(sample["_id"]) == str(source_sample_id)
+        sim = cosine_similarity(embedding, sample["embedding"])
+        if not is_source and sim < threshold:
+            continue
+
+        current_sim = sample.get("similarity") or 0.0
+        # Only take over an already-matched sample if this is a stronger match
+        # (or it was already tagged as this person / is the source sample).
+        if (
+            not is_source
+            and sample.get("personId") is not None
+            and sample.get("personId") != person_id
+            and sim <= current_sim
+        ):
+            continue
+
+        rounded_sim = round(max(sim, threshold) if is_source else sim, 4)
+        sample_updates.append(UpdateOne(
+            {"_id": sample["_id"]},
+            {"$set": {
+                "personId": person_id,
+                "personName": person_name,
+                "similarity": rounded_sim,
+            }},
+        ))
+
+        if sample.get("videoId") and sample.get("trackId"):
+            detection_updates.append(UpdateMany(
+                {"videoId": sample["videoId"], "trackId": sample["trackId"]},
+                {"$set": {"face": {
+                    "thumbnailPath": sample.get("thumbnailPath"),
+                    "similarity": rounded_sim,
+                    "personId": person_id,
+                    "personName": person_name,
+                }}},
+            ))
+
+    if sample_updates:
+        try:
+            db.facesamples.bulk_write(sample_updates, ordered=False)
+        except Exception as exc:
+            logger.warning("Could not update existing face samples for %s: %s", person_id, exc)
+
+    if detection_updates:
+        try:
+            db.detections.bulk_write(detection_updates, ordered=False)
+        except Exception as exc:
+            logger.warning("Could not update detections for %s: %s", person_id, exc)
+
+    return len(sample_updates)
 
 
 def _mark_person_failed(db: Database, person_id: str, message: str) -> None:
@@ -409,7 +506,7 @@ def match_and_save_video_faces(
             "createdAt": now,
         })
 
-        detection_updates.append(UpdateOne(
+        detection_updates.append(UpdateMany(
             {
                 "videoId": video_oid,
                 "trackId": hit.get("trackId"),
@@ -479,6 +576,9 @@ def extract_faces_from_video(job: Dict[str, Any], db: Database) -> int:
             # analyse_video_faces() already wrote the crops there.
             if str(j["_id"]) == str(job_id):
                 continue
+            # And never delete one that still backs face samples in the database.
+            if db.facesamples.count_documents({"jobId": j["_id"]}, limit=1):
+                continue
             sample_dir = os.path.join(Config.FACE_DIR, "samples", str(j["_id"]))
             if os.path.isdir(sample_dir):
                 shutil.rmtree(sample_dir, ignore_errors=True)
@@ -489,6 +589,8 @@ def extract_faces_from_video(job: Dict[str, Any], db: Database) -> int:
         update_progress(job_id, 60, stage="Cancelled", status="cancelled", db=db)
         raise ValueError("Cancelled")
 
+    # Clear stale face tags before applying the fresh matches.
+    db.detections.update_many({"videoId": ObjectId(video_id)}, {"$unset": {"face": ""}})
     matched = match_and_save_video_faces(db, user_id, video_id, job_id, hits)
 
     update_progress(job_id, 100, stage="Complete", status="completed", db=db)

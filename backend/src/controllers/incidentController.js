@@ -330,15 +330,6 @@ async function saveClip(req, res, next) {
     let finalStart = s;
     let finalEnd   = e;
 
-    // If an incident is referenced, pad the window around the incident
-    if (incidentId) {
-      const incident = await Incident.findOne({ _id: incidentId, videoId: video._id }).lean();
-      if (incident) {
-        finalStart = Math.max(0, incident.timestamp - 5);
-        finalEnd   = incident.endTime ? incident.endTime + 5 : incident.timestamp + 15;
-      }
-    }
-
     const clipPath = await createClip(video.filePath, video._id, finalStart, finalEnd);
 
     // Create the Clip doc first so we have an _id for the thumbnail name,
@@ -368,12 +359,59 @@ async function saveClip(req, res, next) {
 
 async function listClips(req, res, next) {
   try {
-    const clips = await Clip.find({ userId: req.user.id })
-      .sort({ createdAt: -1 })
+    const filter = { userId: req.user.id };
+    if (req.query.videoId && mongoose.isValidObjectId(req.query.videoId)) {
+      filter.videoId = req.query.videoId;
+    }
+    if (typeof req.query.q === 'string' && req.query.q.trim()) {
+      const term = req.query.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.title = { $regex: term, $options: 'i' };
+    }
+
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const skip = (page - 1) * limit;
+
+    const [clips, total] = await Promise.all([
+      Clip.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate('videoId', 'originalName location cameraName')
+        .lean(),
+      Clip.countDocuments(filter),
+    ]);
+
+    return res.json({
+      success: true,
+      data: {
+        clips,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  } catch (err) { next(err); }
+}
+
+// ─── PATCH /api/v1/clips/:id ────────────────────────────────────────────────
+
+async function updateClip(req, res, next) {
+  try {
+    const title = String(req.body?.title || '').trim();
+    if (!title) {
+      return res.status(400).json({ success: false, message: 'Clip title is required' });
+    }
+
+    const clip = await Clip.findOneAndUpdate(
+      { _id: req.params.id, userId: req.user.id },
+      { $set: { title: title.slice(0, 200) } },
+      { new: true }
+    )
       .populate('videoId', 'originalName location cameraName')
       .lean();
 
-    return res.json({ success: true, data: { clips } });
+    if (!clip) return res.status(404).json({ success: false, message: 'Clip not found' });
+
+    return res.json({ success: true, data: { clip } });
   } catch (err) { next(err); }
 }
 
@@ -419,6 +457,6 @@ async function deleteClip(req, res, next) {
 
 module.exports = {
   listIncidents, getIncident, streamClip,
-  saveClip, listClips, streamSavedClip, deleteClip,
+  saveClip, listClips, updateClip, streamSavedClip, deleteClip,
   listIncidentQueue, updateIncident, addIncidentNote,
 };

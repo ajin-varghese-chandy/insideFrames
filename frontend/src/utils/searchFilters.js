@@ -4,6 +4,7 @@ export const EMPTY_FILTERS = {
   time_start: '',
   time_end: '',
   object_types: [],
+  person_id: '',
   shirt_color: '',
   pant_color: '',
   skin_color: '',
@@ -28,6 +29,7 @@ export function buildSearchPayload(filters) {
     payload.timeRange = { start: filters.time_start, end: filters.time_end };
   }
   if (filters.object_types.length) payload.objectType = filters.object_types[0].toLowerCase();
+  if (filters.person_id) payload.personId = filters.person_id;
   if (filters.shirt_color) payload.shirtColor = filters.shirt_color;
   if (filters.pant_color) payload.pantColor = filters.pant_color;
   if (filters.skin_color) payload.skinColor = filters.skin_color;
@@ -47,6 +49,7 @@ export function payloadToFormFilters(query = {}) {
     time_start: query.timeRange?.start ?? '',
     time_end: query.timeRange?.end ?? '',
     object_types: query.objectType ? [capitalize(query.objectType)] : [],
+    person_id: query.personId ?? '',
     shirt_color: query.shirtColor || query.clothingColor || '',
     pant_color: query.pantColor ?? '',
     skin_color: query.skinColor ?? '',
@@ -58,7 +61,7 @@ export function payloadToFormFilters(query = {}) {
   };
 }
 
-export function describeSearchPayload(filters) {
+export function describeSearchPayload(filters, peopleById = {}) {
   if (!filters) return [];
 
   const chips = [];
@@ -75,6 +78,10 @@ export function describeSearchPayload(filters) {
   ];
 
   if (filters.objectType) chips.push({ key: 'objectType', label: capitalize(filters.objectType) });
+  if (filters.personId) {
+    const personName = peopleById[filters.personId];
+    chips.push({ key: 'personId', label: personName ? `Person: ${personName}` : 'Registered person' });
+  }
   if (filters.videoIds?.length) {
     const count = filters.videoIds.length;
     chips.push({ key: 'videoIds', label: `${count} video${count === 1 ? '' : 's'}` });

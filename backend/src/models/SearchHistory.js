@@ -33,6 +33,7 @@ const searchHistorySchema = new mongoose.Schema(
       clothingColor: { type: String, default: null },
       minConfidence: { type: Number, default: null },
       cameraLocation: { type: String, default: null },
+      personId: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
     },
     resultCount: {
       type: Number,

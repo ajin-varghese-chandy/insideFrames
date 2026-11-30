@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, Clock, Camera, MapPin, Target, User, Car } from 'lucide-react';
+import { ExternalLink, Clock, Camera, MapPin, Target, User, Car, ScanFace } from 'lucide-react';
 import Badge from '../common/Badge';
 import Button from '../common/Button';
 import { formatTimestamp, formatConfidence } from '../../utils/formatters';
@@ -89,8 +89,14 @@ export default function SearchResultCard({ result, layout = 'grid' }) {
 
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/0 to-black/0" />
 
-      <div className="absolute left-2 top-2">
+      <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1">
         <Badge variant={badgeVariant} size="sm">{objType}</Badge>
+        {result.face?.personName && (
+          <Badge variant="green" size="sm">
+            <ScanFace size={11} />
+            {result.face.personName}
+          </Badge>
+        )}
       </div>
 
       <div className={`absolute right-2 top-2 rounded-md px-2 py-0.5 text-[11px] font-semibold shadow-sm ${confidenceTone(result.confidence)}`}>

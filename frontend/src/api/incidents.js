@@ -39,8 +39,11 @@ export const clipsApi = {
     apiClient.post('/clips', { videoId, incidentId, title, startTime, endTime })
       .then((r) => r.data.data),
 
-  listClips: () =>
-    apiClient.get('/clips').then((r) => r.data.data),
+  listClips: (params = {}) =>
+    apiClient.get('/clips', { params }).then((r) => r.data.data),
+
+  updateClip: (id, payload) =>
+    apiClient.patch(`/clips/${id}`, payload).then((r) => r.data.data),
 
   deleteClip: (id) =>
     apiClient.delete(`/clips/${id}`).then((r) => r.data.data),

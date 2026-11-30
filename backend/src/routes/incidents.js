@@ -4,7 +4,7 @@ const { Router } = require('express');
 const { authenticate } = require('../middleware/auth');
 const {
   listIncidents, getIncident, streamClip,
-  saveClip, listClips, streamSavedClip, deleteClip,
+  saveClip, listClips, updateClip, streamSavedClip, deleteClip,
   listIncidentQueue, updateIncident, addIncidentNote,
 } = require('../controllers/incidentController');
 
@@ -23,6 +23,7 @@ router.get('/videos/:id/clip',      authenticate, streamClip);
 // ── Saved clips ──────────────────────────────────────────────────────────────
 router.post('/clips',          authenticate, saveClip);
 router.get('/clips',            authenticate, listClips);
+router.patch('/clips/:id',      authenticate, updateClip);
 router.get('/clips/:id',        authenticate, streamSavedClip);
 router.delete('/clips/:id',     authenticate, deleteClip);
 

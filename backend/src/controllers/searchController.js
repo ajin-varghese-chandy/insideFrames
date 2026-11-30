@@ -26,6 +26,7 @@ async function search(req, res, next) {
       clothingColor,
       minConfidence,
       cameraLocation,
+      personId,
     } = req.body;
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -36,7 +37,12 @@ async function search(req, res, next) {
     const videoFilter = { userId: req.user.id };
 
     if (Array.isArray(videoIds) && videoIds.length > 0) {
-      videoFilter._id = { $in: videoIds.map((id) => new mongoose.Types.ObjectId(id)) };
+      const validIds = videoIds.filter((id) => mongoose.isValidObjectId(id));
+      videoFilter._id = { $in: validIds.map((id) => new mongoose.Types.ObjectId(id)) };
+    }
+
+    if (personId && !mongoose.isValidObjectId(personId)) {
+      return res.status(400).json({ success: false, message: 'Invalid personId' });
     }
 
     if (dateRange) {
@@ -66,37 +72,47 @@ async function search(req, res, next) {
     // ── 2. Build detection match stage ───────────────────────────────────────
     const detectionMatch = { videoId: { $in: matchingVideoIds } };
 
-    if (objectType) detectionMatch.objectType = objectType;
+    if (objectType) {
+      detectionMatch.objectType = objectType === 'animal'
+        ? { $in: ['animal', 'dog', 'cat'] }
+        : objectType;
+    }
+
+    if (personId) {
+      detectionMatch['face.personId'] = new mongoose.Types.ObjectId(personId);
+    }
 
     if (minConfidence != null) {
       detectionMatch.confidence = { $gte: parseFloat(minConfidence) };
     }
 
+    const esc = (s) => String(s).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
     // ── Person attribute filters ───────────────────────────────────────────
     if (shirtColor) {
-      detectionMatch['attributes.shirtColor'] = { $regex: shirtColor, $options: 'i' };
+      detectionMatch['attributes.shirtColor'] = { $regex: esc(shirtColor), $options: 'i' };
     }
     if (pantColor) {
-      detectionMatch['attributes.pantColor'] = { $regex: pantColor, $options: 'i' };
+      detectionMatch['attributes.pantColor'] = { $regex: esc(pantColor), $options: 'i' };
     }
     if (skinColor) {
-      detectionMatch['attributes.skinColor'] = { $regex: skinColor, $options: 'i' };
+      detectionMatch['attributes.skinColor'] = { $regex: esc(skinColor), $options: 'i' };
     }
     if (hairColor) {
-      detectionMatch['attributes.hairColor'] = { $regex: hairColor, $options: 'i' };
+      detectionMatch['attributes.hairColor'] = { $regex: esc(hairColor), $options: 'i' };
     }
     if (hairType) {
-      detectionMatch['attributes.hairType'] = { $regex: hairType, $options: 'i' };
+      detectionMatch['attributes.hairType'] = { $regex: esc(hairType), $options: 'i' };
     }
 
     // ── Vehicle attribute filter ───────────────────────────────────────────
     if (vehicleColor) {
-      detectionMatch['attributes.vehicleColor'] = { $regex: vehicleColor, $options: 'i' };
+      detectionMatch['attributes.vehicleColor'] = { $regex: esc(vehicleColor), $options: 'i' };
     }
 
     // Legacy alias: clothingColor → shirtColor (for existing clients)
     if (clothingColor && !shirtColor) {
-      detectionMatch['attributes.shirtColor'] = { $regex: clothingColor, $options: 'i' };
+      detectionMatch['attributes.shirtColor'] = { $regex: esc(clothingColor), $options: 'i' };
     }
 
     // timeRange: filter by the fractional-of-day portion of timestamp.
@@ -181,6 +197,7 @@ async function saveHistory(userId, queryBody, resultCount) {
         clothingColor: queryBody.clothingColor || null,
         minConfidence: queryBody.minConfidence != null ? Number(queryBody.minConfidence) : null,
         cameraLocation: queryBody.cameraLocation || null,
+        personId: queryBody.personId || null,
       },
       resultCount,
     });
@@ -216,4 +233,32 @@ async function getSearchHistory(req, res, next) {
   }
 }
 
-module.exports = { search, getSearchHistory };
+// ─── DELETE /api/v1/search/history/:id ────────────────────────────────────────
+
+async function deleteSearchHistoryItem(req, res, next) {
+  try {
+    const item = await SearchHistory.findOneAndDelete({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
+    if (!item) {
+      return res.status(404).json({ success: false, message: 'Search history item not found' });
+    }
+    return res.json({ success: true, data: { message: 'Search history item removed' } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ─── DELETE /api/v1/search/history ────────────────────────────────────────────
+
+async function clearSearchHistory(req, res, next) {
+  try {
+    await SearchHistory.deleteMany({ userId: req.user.id });
+    return res.json({ success: true, data: { message: 'Search history cleared' } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = { search, getSearchHistory, deleteSearchHistoryItem, clearSearchHistory };
