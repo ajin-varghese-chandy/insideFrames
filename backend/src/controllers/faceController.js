@@ -97,6 +97,81 @@ async function createPerson(req, res, next) {
   }
 }
 
+// ─── POST /api/v1/faces/people/from-sample ────────────────────────────────────
+// Register a new person from an already-detected face sample. The sample's
+// thumbnail is copied to a stable source image and enrolled like a normal photo.
+
+async function createPersonFromSample(req, res, next) {
+  try {
+    const sampleId = String(req.body?.sampleId || '').trim();
+    const name = String(req.body?.name || '').trim();
+    const notes = String(req.body?.notes || '').trim();
+
+    if (!sampleId || !mongoose.isValidObjectId(sampleId)) {
+      return res.status(400).json({ success: false, message: 'A valid sampleId is required' });
+    }
+    if (!name) {
+      return res.status(400).json({ success: false, message: 'name is required' });
+    }
+
+    const sample = await FaceSample.findOne({ _id: sampleId, userId: req.user.id }).lean();
+    if (!sample) {
+      return res.status(404).json({ success: false, message: 'Face sample not found' });
+    }
+    if (!sample.thumbnailPath) {
+      return res.status(400).json({ success: false, message: 'This sample has no saved face image' });
+    }
+
+    // Resolve the sample thumbnail to an absolute path on disk.
+    const normalized = String(sample.thumbnailPath).replace(/\\/g, '/');
+    const idx = normalized.indexOf('faces/');
+    if (idx === -1) {
+      return res.status(400).json({ success: false, message: 'Could not resolve the sample image path' });
+    }
+    const sourceAbs = path.join(__dirname, '..', '..', 'uploads', normalized.slice(idx));
+
+    if (!fs.existsSync(sourceAbs)) {
+      return res.status(400).json({ success: false, message: 'The sample image file is missing on disk' });
+    }
+
+    const person = await Person.create({
+      userId: req.user.id,
+      name,
+      notes,
+      status: 'pending',
+      sourceImagePath: sourceAbs,
+    });
+
+    // Copy into a stable location owned by this person so reprocessing a video
+    // (which may delete the sample dir) does not invalidate the enrolment.
+    const stableDir = path.join(__dirname, '..', '..', 'uploads', 'faces', 'people');
+    fs.mkdirSync(stableDir, { recursive: true });
+    const stablePath = path.join(stableDir, `${person._id}_source.jpg`);
+    try {
+      fs.copyFileSync(sourceAbs, stablePath);
+      person.sourceImagePath = stablePath;
+      await person.save();
+    } catch (err) {
+      // Fall back to the original path; enrolment may still work.
+      console.warn('[faces] Could not copy sample image:', err.message);
+    }
+
+    const job = await enqueueFaceJob({
+      userId: req.user.id,
+      kind: 'face_enroll',
+      personId: person._id,
+      imagePath: person.sourceImagePath,
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: { person: publicPerson(person), job },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 // ─── GET /api/v1/faces/people ─────────────────────────────────────────────────
 
 async function listPeople(req, res, next) {
@@ -308,8 +383,11 @@ async function listAppearances(req, res, next) {
       }
       filter.videoId = req.query.videoId;
     }
-    if (req.query.matched === 'true') filter.personId = { $ne: null };
-    if (req.query.matched === 'false') filter.personId = null;
+    if (req.query.matched === 'true' && !filter.personId) filter.personId = { $ne: null };
+    if (req.query.matched === 'false') {
+      if (filter.personId) filter.$and = [{ personId: null }];
+      else filter.personId = null;
+    }
 
     const [samples, total] = await Promise.all([
       FaceSample.find(filter)
@@ -358,6 +436,7 @@ async function getStats(req, res, next) {
 
 module.exports = {
   createPerson,
+  createPersonFromSample,
   listPeople,
   getPerson,
   updatePerson,

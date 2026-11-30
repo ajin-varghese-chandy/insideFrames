@@ -5,6 +5,7 @@ const { authenticate } = require('../middleware/auth');
 const { uploadPersonPhoto, uploadSearchPhoto } = require('../config/multerImage');
 const {
   createPerson,
+  createPersonFromSample,
   listPeople,
   getPerson,
   updatePerson,
@@ -23,6 +24,7 @@ router.use(authenticate);
 // Registered people
 router.get('/people', listPeople);
 router.post('/people', uploadPersonPhoto, createPerson);
+router.post('/people/from-sample', createPersonFromSample);
 router.get('/people/:id', getPerson);
 router.patch('/people/:id', updatePerson);
 router.post('/people/:id/photo', uploadPersonPhoto, replacePersonPhoto);
