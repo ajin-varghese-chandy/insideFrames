@@ -53,7 +53,7 @@ export default function VideoCard({ video, onProcess, onDelete, isProcessing, is
             aria-label={`View ${name}`}
             className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 opacity-0 shadow-lg transition-opacity hover:bg-white focus-visible:opacity-100 group-hover:opacity-100"
           >
-            <Play size={20} className="text-gray-900 ml-1" />
+            <Play size={20} className="text-black ml-1" />
           </Link>
         </div>
       </div>
