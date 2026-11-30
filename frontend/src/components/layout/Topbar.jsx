@@ -1,65 +1,85 @@
 import React from 'react';
-import { useLocation } from 'react-router-dom';
-import { Menu, Bell } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { Dropdown, DropdownDivider, DropdownHeader, DropdownItem, Navbar, useThemeMode } from 'flowbite-react';
+import { ChevronsUpDown, LogOut, Menu, Moon, Search, Sun, UserX } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import Brand from './Brand';
 
-const PAGE_TITLES = {
-  '/':           'Dashboard',
-  '/incidents':  'Incident Review',
-  '/faces':      'Faces',
-  '/search':     'Search',
-  '/jobs':       'Processing Jobs',
-  '/clips':      'Saved Clips',
+const navbarTheme = {
+  root: {
+    inner: { base: 'flex h-16 flex-nowrap items-center justify-between gap-3' },
+  },
 };
 
-function getPageTitle(pathname) {
-  if (PAGE_TITLES[pathname]) return PAGE_TITLES[pathname];
-  if (pathname.startsWith('/videos/')) return 'Video Detail';
-  return 'VideoAI';
-}
-
-export default function Topbar({ onMobileMenuToggle }) {
-  const { user } = useAuth();
-  const location = useLocation();
-  const title = getPageTitle(location.pathname);
-
-  const initials = user
-    ? (user.name ?? user.username ?? user.email ?? 'U')
-        .split(' ')
-        .slice(0, 2)
-        .map((p) => p[0])
-        .join('')
-        .toUpperCase()
-    : 'U';
+export default function Topbar({ onMobileMenuToggle, mobileOpen, menuButtonRef }) {
+  const { user, logout, logoutAll } = useAuth();
+  const { toggleMode } = useThemeMode();
+  const { pathname } = useLocation();
+  const name = user?.name || user?.username || user?.email || 'Account';
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
   return (
-    <header className="sticky top-0 z-30 bg-white border-b border-gray-200 flex items-center px-4 md:px-6 h-14 gap-4">
-      {/* Mobile hamburger */}
-      <button
-        onClick={onMobileMenuToggle}
-        className="md:hidden p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors"
-        aria-label="Open menu"
-      >
-        <Menu size={20} />
-      </button>
+    <header className="z-30 shrink-0">
+      <Navbar fluid aria-label="Workspace toolbar" theme={navbarTheme}
+        className="border-b border-gray-200 px-4 py-0 sm:px-5 sm:py-0">
+        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-5">
+          <button
+            ref={menuButtonRef}
+            type="button"
+            onClick={onMobileMenuToggle}
+            aria-label="Open navigation"
+            aria-expanded={mobileOpen}
+            className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 md:hidden"
+          >
+            <Menu size={20} aria-hidden="true" />
+          </button>
+          <Brand compactOnNarrowScreens />
+          {pathname !== '/search' && (
+            <Link
+              to="/search"
+              className="hidden min-w-0 max-w-72 flex-1 items-center gap-2.5 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 hover:border-gray-300 hover:bg-gray-100 md:flex"
+            >
+              <Search size={16} aria-hidden="true" />
+              Search footage
+            </Link>
+          )}
+        </div>
 
-      {/* Page title */}
-      <h1 className="text-base font-semibold text-gray-900 flex-1 truncate">{title}</h1>
-
-      {/* Right actions */}
-      <div className="flex items-center gap-2">
         <button
-          className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors relative"
-          aria-label="Notifications"
+          type="button"
+          onClick={toggleMode}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-gray-600 hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
         >
-          <Bell size={18} />
+          <Moon size={19} aria-hidden="true" className="dark:hidden" />
+          <Sun size={19} aria-hidden="true" className="hidden dark:block" />
+          <span className="sr-only dark:hidden">Switch to dark mode</span>
+          <span className="sr-only hidden dark:block">Switch to light mode</span>
         </button>
 
-        {/* Avatar */}
-        <div className="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center flex-shrink-0">
-          <span className="text-xs font-semibold text-white">{initials}</span>
-        </div>
-      </div>
+        <Dropdown
+          placement="bottom-end"
+          renderTrigger={() => (
+            <button type="button" aria-label="Account menu"
+              className="flex shrink-0 items-center gap-2 rounded-lg p-1.5 text-gray-700 hover:bg-gray-100">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-blue-100 text-xs font-semibold text-blue-800">
+                {initials || 'A'}
+              </span>
+              <span className="hidden max-w-32 truncate text-sm font-medium sm:block">{name}</span>
+              <ChevronsUpDown size={14} className="hidden text-gray-500 sm:block" aria-hidden="true" />
+            </button>
+          )}
+        >
+          <DropdownHeader>
+            <span className="block max-w-64 truncate text-sm font-medium">{name}</span>
+            {user?.email && user.email !== name && (
+              <span className="block max-w-64 truncate text-sm text-gray-500">{user.email}</span>
+            )}
+          </DropdownHeader>
+          <DropdownDivider />
+          <DropdownItem icon={LogOut} onClick={logout}>Sign out</DropdownItem>
+          <DropdownItem icon={UserX} onClick={logoutAll}>Sign out everywhere</DropdownItem>
+        </Dropdown>
+      </Navbar>
     </header>
   );
 }

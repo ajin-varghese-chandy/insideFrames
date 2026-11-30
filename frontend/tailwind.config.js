@@ -1,15 +1,15 @@
-/** @type {import('tailwindcss').Config} */
 module.exports = {
+  darkMode: 'class',
   content: [
     "./src/**/*.{js,jsx,ts,tsx}",
     "./public/index.html",
+    "./node_modules/flowbite/**/*.js",
+    "./node_modules/flowbite-react/**/*.js",
   ],
   theme: {
     extend: {
       colors: {
-        sidebar: '#1e1e2e',
-        'sidebar-hover': '#2a2a3e',
-        'sidebar-border': '#2d2d44',
+        primary: require('tailwindcss/colors').blue,
       },
       animation: {
         'spin-slow': 'spin 2s linear infinite',
@@ -17,5 +17,7 @@ module.exports = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    require('flowbite/plugin'),
+  ],
 };

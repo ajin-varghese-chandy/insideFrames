@@ -11,10 +11,10 @@ const sizes = {
 const colors = {
   white:  'border-white/30 border-t-white',
   gray:   'border-gray-200 border-t-gray-500',
-  indigo: 'border-indigo-200 border-t-indigo-600',
+  blue: 'border-blue-200 border-t-blue-600',
 };
 
-export default function Spinner({ size = 'md', color = 'indigo', className = '' }) {
+export default function Spinner({ size = 'md', color = 'blue', className = '' }) {
   return (
     <span
       className={`${sizes[size]} ${colors[color]} border-2 rounded-full animate-spin inline-block flex-shrink-0 ${className}`}
@@ -27,7 +27,7 @@ export default function Spinner({ size = 'md', color = 'indigo', className = '' 
 export function FullPageSpinner({ message = 'Loading…' }) {
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-center bg-white/80 backdrop-blur-sm z-50">
-      <Spinner size="xl" color="indigo" />
+      <Spinner size="xl" color="blue" />
       {message && (
         <p className="mt-4 text-sm text-gray-500 font-medium">{message}</p>
       )}

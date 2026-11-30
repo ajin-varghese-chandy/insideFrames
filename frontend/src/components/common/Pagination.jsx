@@ -52,7 +52,7 @@ export default function Pagination({ page, totalPages, onPageChange, className =
             onClick={() => onPageChange(p)}
             className={`w-9 h-9 rounded-lg text-sm font-medium transition-colors ${
               p === page
-                ? 'bg-indigo-600 text-white shadow-sm'
+                ? 'bg-blue-600 text-white shadow-sm'
                 : 'text-gray-600 hover:bg-gray-100'
             }`}
             aria-current={p === page ? 'page' : undefined}
