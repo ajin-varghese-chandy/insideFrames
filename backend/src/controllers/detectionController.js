@@ -8,7 +8,7 @@ const Video = require('../models/Video');
 
 function parsePagination(query) {
   const page = Math.max(1, parseInt(query.page, 10) || 1);
-  const limit = Math.min(2000, Math.max(1, parseInt(query.limit, 10) || 50));
+  const limit = Math.min(5000, Math.max(1, parseInt(query.limit, 10) || 50));
   return { page, limit, skip: (page - 1) * limit };
 }
 

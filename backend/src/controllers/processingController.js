@@ -39,7 +39,18 @@ async function createJob(req, res, next) {
       });
     }
 
-    const { frameInterval, confidenceThreshold } = req.body;
+    const { frameInterval, confidenceThreshold } = req.body || {};
+
+    // Reprocessing: reuse the settings of the last completed run unless the
+    // caller explicitly passes new ones.
+    let previousSettings = null;
+    if (frameInterval == null && confidenceThreshold == null) {
+      const previous = await Job.findOne({
+        videoId: video._id,
+        status: 'completed',
+      }).sort({ createdAt: -1 }).lean();
+      previousSettings = previous?.settings ?? null;
+    }
 
     const job = await Job.create({
       kind: 'video',
@@ -47,8 +58,14 @@ async function createJob(req, res, next) {
       userId: req.user.id,
       status: 'queued',
       settings: {
-        frameInterval: clampNumber(frameInterval, FRAME_INTERVAL_MIN, FRAME_INTERVAL_MAX, 2),
-        confidenceThreshold: clampNumber(confidenceThreshold, CONFIDENCE_MIN, CONFIDENCE_MAX, 0.25),
+        frameInterval: clampNumber(
+          frameInterval ?? previousSettings?.frameInterval,
+          FRAME_INTERVAL_MIN, FRAME_INTERVAL_MAX, 2
+        ),
+        confidenceThreshold: clampNumber(
+          confidenceThreshold ?? previousSettings?.confidenceThreshold,
+          CONFIDENCE_MIN, CONFIDENCE_MAX, 0.25
+        ),
       },
     });
 

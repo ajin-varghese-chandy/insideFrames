@@ -46,15 +46,17 @@ async function search(req, res, next) {
       if (Object.keys(videoFilter.recordingDate).length === 0) delete videoFilter.recordingDate;
     }
 
-    if (cameraLocation) {
-      videoFilter.location = { $regex: cameraLocation, $options: 'i' };
+    if (typeof cameraLocation === 'string' && cameraLocation.trim()) {
+      const term = cameraLocation.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = { $regex: term, $options: 'i' };
+      videoFilter.$or = [{ cameraName: match }, { location: match }];
     }
 
     const matchingVideos = await Video.find(videoFilter).select('_id').lean();
     const matchingVideoIds = matchingVideos.map((v) => v._id);
 
     if (matchingVideoIds.length === 0) {
-      await saveHistory(req.user.id, req.body, 0);
+      if (page === 1) await saveHistory(req.user.id, req.body, 0);
       return res.json({
         success: true,
         data: { results: [], pagination: { page, limit, total: 0, pages: 0 } },
@@ -108,13 +110,13 @@ async function search(req, res, next) {
         return h * 3600 + m * 60;
       };
       const startSec = toSeconds(timeRange.start);
-      const endSec = toSeconds(timeRange.end || '23:59');
+      const endSec = toSeconds(timeRange.end || '23:59') + 60;
 
       // Filter detections whose timestamp-within-day falls in [startSec, endSec]
       detectionMatch.$expr = {
         $and: [
           { $gte: [{ $mod: ['$timestamp', 86400] }, startSec] },
-          { $lte: [{ $mod: ['$timestamp', 86400] }, endSec] },
+          { $lt: [{ $mod: ['$timestamp', 86400] }, endSec] },
         ],
       };
     }
@@ -122,7 +124,7 @@ async function search(req, res, next) {
     // ── 3. Run aggregation ────────────────────────────────────────────────────
     const pipeline = [
       { $match: detectionMatch },
-      { $sort: { videoId: 1, timestamp: 1 } },
+      { $sort: { videoId: 1, timestamp: 1, _id: 1 } },
       {
         $lookup: {
           from: 'videos',
@@ -144,7 +146,7 @@ async function search(req, res, next) {
     const results = result.data;
     const total = result.total[0]?.count || 0;
 
-    await saveHistory(req.user.id, req.body, total);
+    if (page === 1) await saveHistory(req.user.id, req.body, total);
 
     return res.json({
       success: true,
