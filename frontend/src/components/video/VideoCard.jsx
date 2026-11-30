@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Play, Cpu, Trash2, HardDrive, MapPin, Camera, Clock } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Play, Cpu, Trash2, HardDrive, MapPin, Camera, Clock, RefreshCw } from 'lucide-react';
 import { StatusBadge } from '../common/Badge';
 import Button from '../common/Button';
 import { formatDuration, formatBytes, formatDate } from '../../utils/formatters';
@@ -13,12 +13,14 @@ export default function VideoCard({ video, onProcess, onDelete, isProcessing, is
   const id     = video._id;
   const name   = video.originalName;
   const status = video.processingStatus ?? 'pending';
-  const canProcess = !['queued', 'processing', 'completed'].includes(status);
+  const isActive = ['queued', 'processing'].includes(status);
+  const canProcess = !isActive;
+  const isReprocess = status === 'completed';
 
   const thumbnailUrl = videoThumbnailUrl(video.thumbnailPath);
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow group">
+    <div className="group flex min-w-0 flex-col overflow-hidden rounded-lg border border-gray-200 bg-white transition-shadow hover:shadow-md">
       {/* Thumbnail */}
       <div className="relative aspect-video bg-gray-900 overflow-hidden">
         {thumbnailUrl && !imgError ? (
@@ -46,23 +48,22 @@ export default function VideoCard({ video, onProcess, onDelete, isProcessing, is
         </div>
 
         <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-          <button
-            onClick={() => navigate(`/videos/${id}`)}
-            className="w-12 h-12 bg-white/90 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-lg hover:bg-white"
+          <Link
+            to={`/videos/${id}`}
+            aria-label={`View ${name}`}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 opacity-0 shadow-lg transition-opacity hover:bg-white focus-visible:opacity-100 group-hover:opacity-100"
           >
             <Play size={20} className="text-gray-900 ml-1" />
-          </button>
+          </Link>
         </div>
       </div>
 
       {/* Content */}
-      <div className="p-4">
-        <h3
-          className="font-semibold text-gray-900 text-sm truncate mb-1 cursor-pointer hover:text-indigo-600 transition-colors"
-          onClick={() => navigate(`/videos/${id}`)}
-          title={name}
-        >
-          {name}
+      <div className="flex flex-1 flex-col p-4">
+        <h3 className="mb-1 min-w-0 text-sm font-semibold text-gray-900">
+          <Link to={`/videos/${id}`} className="block truncate rounded hover:text-blue-700" title={name}>
+            {name}
+          </Link>
         </h3>
 
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500 mb-3">
@@ -84,21 +85,27 @@ export default function VideoCard({ video, onProcess, onDelete, isProcessing, is
           </p>
         )}
 
-        <div className="flex items-center gap-2 pt-2 border-t border-gray-50">
+        <div className="mt-auto flex items-center gap-2 border-t border-gray-100 pt-3">
           <Button size="xs" variant="secondary" icon={Play} onClick={() => navigate(`/videos/${id}`)} className="flex-1">
             View
           </Button>
           <Button
             size="xs"
-            variant={canProcess ? 'primary' : 'secondary'}
-            icon={Cpu}
+            variant={canProcess ? (isReprocess ? 'secondary' : 'primary') : 'secondary'}
+            icon={isReprocess ? RefreshCw : Cpu}
             onClick={() => onProcess?.(id)}
             isLoading={isProcessing}
             disabled={!canProcess}
             className="flex-1"
-            title={!canProcess ? `Status: ${status}` : 'Start processing'}
+            title={
+              isActive
+                ? `Status: ${status}`
+                : isReprocess
+                  ? 'Reprocess this video'
+                  : 'Start processing'
+            }
           >
-            Process
+            {isReprocess ? 'Reprocess' : 'Process'}
           </Button>
           <Button
             size="xs"

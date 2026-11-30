@@ -11,21 +11,23 @@ import { useCancelJob } from '../hooks/useJob';
 import { useUpdateIncident } from '../hooks/useIncidents';
 import Button from '../components/common/Button';
 import Spinner from '../components/common/Spinner';
+import Modal from '../components/common/Modal';
 import { StatusBadge } from '../components/common/Badge';
 import VideoMetaBadges from '../components/video/VideoMetaBadges';
 import ProcessingStatus from '../components/video/ProcessingStatus';
-import DetectionCard from '../components/detection/DetectionCard';
 import IncidentCard from '../components/detection/IncidentCard';
 import TrackTimeline from '../components/detection/TrackTimeline';
 import VideoPlayer from '../components/video/VideoPlayer';
-import Pagination from '../components/common/Pagination';
 import EmptyState from '../components/common/EmptyState';
 import ClipModal from '../components/common/ClipModal';
+import PageHeader from '../components/layout/PageHeader';
 import { detectionsApi } from '../api/detections';
 import { videosApi } from '../api/videos';
 import { incidentsApi } from '../api/incidents';
 import { playbackApi } from '../api/playback';
-import { formatRelative, formatTimestamp } from '../utils/formatters';
+import { formatRelative, formatTimestamp, formatConfidence } from '../utils/formatters';
+import { detectionThumbnailUrl } from '../utils/thumbnails';
+import { getObjectTypeStyle } from '../utils/colors';
 
 const TABS = [
   { id: 'incidents',  label: 'Incidents',  icon: Siren     },
@@ -60,7 +62,6 @@ const NAV_ITEMS = [
 const SPY_IDS = ['player', 'timeline', 'analysis'];
 const SPY_OFFSET = 150;   // px below the viewport top where a section becomes active
 
-const DETECTIONS_PER_PAGE = 10;
 
 /**
  * Tracks which section is currently at the top of the scroll container so the
@@ -105,7 +106,7 @@ function NavCount({ value, active }) {
   return (
     <span
       className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-        active ? 'bg-white/20 text-white' : 'bg-gray-200/70 text-gray-500'
+        active ? 'bg-white/20 text-white dark:bg-blue-800 dark:text-white' : 'bg-gray-200/70 text-gray-500 dark:bg-slate-700 dark:text-slate-100'
       }`}
     >
       {value}
@@ -120,7 +121,6 @@ export default function VideoDetailPage() {
   const [activeTab, setActiveTab] = useState('incidents');
   const [currentTime, setCurrentTime] = useState(0);
   const [playerDuration, setPlayerDuration] = useState(0);
-  const [detPage, setDetPage] = useState(1);
   const [incidentType, setIncidentType] = useState('all');
   const [incidentSort, setIncidentSort] = useState('time-asc');
   const [manualNav, setManualNav] = useState(null);
@@ -129,6 +129,7 @@ export default function VideoDetailPage() {
 
   // Clip modal state
   const [clipTarget, setClipTarget] = useState(null);   // { incident?, startTime, endTime, title? }
+  const [reprocessOpen, setReprocessOpen] = useState(false);
 
   // data shape: { video: {...} }
   const { data: videoData, isLoading: videoLoading, isError: videoError, refetch } = useVideo(id);
@@ -208,6 +209,10 @@ export default function VideoDetailPage() {
     if (prevJobStatus.current && prevJobStatus.current !== job.status &&
         (job.status === 'completed' || job.status === 'failed')) {
       refetch();
+      // A reprocess replaces the analysis results, so drop the cached views.
+      queryClient.invalidateQueries({ queryKey: ['detections', id] });
+      queryClient.invalidateQueries({ queryKey: ['events', id] });
+      queryClient.invalidateQueries({ queryKey: ['incidents', id] });
     }
     prevJobStatus.current = job.status;
     // Intentionally keyed on the status string only: the job object is rebuilt
@@ -219,15 +224,8 @@ export default function VideoDetailPage() {
   const canProcess = !['queued', 'processing', 'completed'].includes(status);
   const canCancel  = job && ['queued', 'processing'].includes(job.status);
 
-  // Detections
-  const { data: detectionsData, isLoading: detectionsLoading } = useQuery({
-    queryKey: ['detections', id, detPage],
-    queryFn: () => detectionsApi.getDetections(id, { page: detPage, limit: DETECTIONS_PER_PAGE }),
-    enabled: !!id && activeTab === 'detections',
-  });
-
-  // Timeline (all detections, no pagination needed for rendering)
-  const { data: timelineData } = useQuery({
+  // Timeline + Detections tab — both use the same full fetch (limit 2000)
+  const { data: timelineData, isLoading: detectionsLoading } = useQuery({
     queryKey: ['detections', id, 'timeline'],
     queryFn: () => detectionsApi.getDetections(id, { limit: 2000 }),
     enabled: !!id,
@@ -247,12 +245,39 @@ export default function VideoDetailPage() {
     enabled: !!id,
   });
 
-  const detections      = detectionsData?.detections ?? [];
-  const detTotal        = detectionsData?.pagination?.total ?? timelineData?.pagination?.total ?? 0;
-  const detTotalPages   = detectionsData?.pagination?.pages ?? 1;
-  const timelineItems   = timelineData?.detections ?? [];
+  const timelineItems   = useMemo(() => timelineData?.detections ?? [], [timelineData]);
   const events          = eventsData?.events ?? [];
   const incidents       = useMemo(() => incidentsData?.incidents ?? [], [incidentsData]);
+
+  // Group all detections by trackId for the Detections tab
+  const groupedByTrack = useMemo(() => {
+    const map = new Map();
+    for (const det of timelineItems) {
+      const key = det.trackId ?? `notrack-${det._id}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          trackId: det.trackId,
+          objectType: det.objectType,
+          dets: [],
+          firstSeen: det.timestamp,
+          lastSeen: det.timestamp,
+          bestThumb: det.thumbnailPath,
+          bestConf: det.confidence ?? 0,
+          attributes: det.attributes ?? {},
+        });
+      }
+      const grp = map.get(key);
+      grp.dets.push(det);
+      if (det.timestamp < grp.firstSeen) grp.firstSeen = det.timestamp;
+      if (det.timestamp > grp.lastSeen) grp.lastSeen = det.timestamp;
+      if ((det.confidence ?? 0) > grp.bestConf) {
+        grp.bestConf = det.confidence ?? 0;
+        grp.bestThumb = det.thumbnailPath;
+        grp.attributes = det.attributes ?? grp.attributes;
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.firstSeen - b.firstSeen);
+  }, [timelineItems]);
 
   const incidentCounts = useMemo(() => {
     const counts = { all: incidents.length, fall: 0, accident: 0, other: 0 };
@@ -279,7 +304,7 @@ export default function VideoDetailPage() {
 
   const navCounts = {
     incidents:  incidentsData ? incidents.length : null,
-    detections: timelineData ? (timelineData.pagination?.total ?? timelineItems.length) : null,
+    detections: timelineData ? groupedByTrack.length : null,
     events:     eventsData ? events.length : null,
   };
 
@@ -326,7 +351,7 @@ export default function VideoDetailPage() {
   if (videoLoading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <Spinner size="lg" color="indigo" />
+        <Spinner size="lg" color="blue" />
       </div>
     );
   }
@@ -345,35 +370,27 @@ export default function VideoDetailPage() {
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          onClick={() => navigate('/')}
-          className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-          aria-label="Back to dashboard"
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <div className="flex-1 min-w-[200px]">
-          <h2 className="text-xl font-bold text-gray-900 truncate">{video.originalName}</h2>
-          <p className="text-xs text-gray-400 mt-0.5">
-            Added {formatRelative(video.createdAt)}
-            {video.duration ? ` · ${formatTimestamp(video.duration)}` : ''}
-            {video.cameraName ? ` · ${video.cameraName}` : ''}
-          </p>
-        </div>
+      <PageHeader
+        title={video.originalName}
+        breadcrumb="Video detail"
+        description={<>
+          Added {formatRelative(video.createdAt)}
+          {video.duration ? ` · ${formatTimestamp(video.duration)}` : ''}
+          {video.cameraName ? ` · ${video.cameraName}` : ''}
+        </>}
+      >
         <div className="flex items-center gap-2">
           <StatusBadge status={status} />
           <Button size="sm" variant="secondary" icon={Scissors} onClick={openClipAtPlayhead}>
             Create clip
           </Button>
         </div>
-      </div>
+      </PageHeader>
 
       {/* Quick navigation — sticks while scrolling the page */}
       <nav
         aria-label="Jump to a section"
-        className="sticky top-0 z-40 -mx-4 md:-mx-6 border-b border-gray-200/70 bg-gray-50/95 px-4 py-2 backdrop-blur md:px-6"
+        className="sticky top-0 z-40 -mx-4 md:-mx-6 border-b border-gray-200/70 bg-gray-50/95 px-4 py-2 backdrop-blur dark:border-slate-700 dark:bg-slate-950/95 md:px-6"
       >
         <div className="flex items-center gap-1.5 overflow-x-auto">
           {NAV_ITEMS.map((item) => {
@@ -387,8 +404,8 @@ export default function VideoDetailPage() {
                 aria-current={isActive ? 'true' : undefined}
                 className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
                   isActive
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-gray-600 hover:bg-white hover:text-gray-900'
+                    ? 'bg-blue-600 text-white shadow-sm'
+                    : 'text-gray-600 hover:bg-white hover:text-gray-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
                 }`}
               >
                 <Icon size={14} />
@@ -421,7 +438,7 @@ export default function VideoDetailPage() {
           {/* Playhead + clip controls under the player */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-100 bg-white px-4 py-2.5 shadow-sm">
             <div className="flex items-center gap-2 text-xs text-gray-500">
-              <Clock size={14} className="text-indigo-500" />
+              <Clock size={14} className="text-blue-500" />
               <span className="font-medium tabular-nums text-gray-700">
                 {formatTimestamp(currentTime)}
               </span>
@@ -473,6 +490,18 @@ export default function VideoDetailPage() {
                   className="flex-1"
                 >
                   Start processing
+                </Button>
+              )}
+              {status === 'completed' && (
+                <Button
+                  icon={RefreshCw}
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setReprocessOpen(true)}
+                  disabled={canCancel}
+                  isLoading={processMutation.isPending}
+                >
+                  Reprocess
                 </Button>
               )}
               {status === 'completed' && (
@@ -549,7 +578,7 @@ export default function VideoDetailPage() {
                 }}
                 className={`flex flex-1 items-center justify-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-colors sm:flex-none ${
                   isActive
-                    ? 'border-indigo-600 text-indigo-600'
+                    ? 'border-blue-600 text-blue-600'
                     : 'border-transparent text-gray-500 hover:bg-gray-50 hover:text-gray-700'
                 }`}
               >
@@ -558,7 +587,7 @@ export default function VideoDetailPage() {
                 {count != null && (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-                      isActive ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-100 text-gray-500'
+                      isActive ? 'bg-blue-50 text-blue-600 dark:bg-blue-900 dark:text-blue-100' : 'bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-100'
                     }`}
                   >
                     {count}
@@ -600,7 +629,7 @@ export default function VideoDetailPage() {
                             aria-pressed={isActive}
                             className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                               isActive
-                                ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                                ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
                                 : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
                             } ${!isActive && count === 0 && typeId !== 'all' ? 'opacity-50' : ''}`}
                           >
@@ -608,7 +637,7 @@ export default function VideoDetailPage() {
                             {label}
                             <span
                               className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-                                isActive ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                                isActive ? 'bg-white/20 text-white dark:bg-blue-800 dark:text-white' : 'bg-gray-100 text-gray-500 dark:bg-slate-700 dark:text-slate-100'
                               }`}
                             >
                               {count}
@@ -624,7 +653,7 @@ export default function VideoDetailPage() {
                       <select
                         value={incidentSort}
                         onChange={(e) => setIncidentSort(e.target.value)}
-                        className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                        className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
                       >
                         {INCIDENT_SORTS.map(({ value, label }) => (
                           <option key={value} value={value}>{label}</option>
@@ -645,7 +674,7 @@ export default function VideoDetailPage() {
                       <button
                         type="button"
                         onClick={() => setIncidentType('all')}
-                        className="text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-800"
+                        className="text-xs font-medium text-blue-600 transition-colors hover:text-blue-800"
                       >
                         Clear filter
                       </button>
@@ -680,7 +709,7 @@ export default function VideoDetailPage() {
             <div className="space-y-3">
               {detectionsLoading ? (
                 <div className="flex justify-center py-10"><Spinner size="md" /></div>
-              ) : detections.length === 0 ? (
+              ) : groupedByTrack.length === 0 ? (
                 <EmptyState
                   icon={ListVideo}
                   title="No detections"
@@ -692,11 +721,17 @@ export default function VideoDetailPage() {
                 />
               ) : (
                 <>
-                  <p className="text-xs text-gray-400">{detTotal} detection{detTotal !== 1 ? 's' : ''} total</p>
-                  {detections.map((det) => (
-                    <DetectionCard key={det._id} detection={det} onSeek={handleSeek} />
+                  <p className="text-xs text-gray-400">
+                    {groupedByTrack.length} object{groupedByTrack.length !== 1 ? 's' : ''} detected
+                    {' · '}{timelineItems.length} total frame detection{timelineItems.length !== 1 ? 's' : ''}
+                  </p>
+                  {groupedByTrack.map((grp) => (
+                    <DetectionGroup
+                      key={grp.trackId ?? grp.dets[0]?._id}
+                      group={grp}
+                      onSeek={handleSeek}
+                    />
                   ))}
-                  <Pagination page={detPage} totalPages={detTotalPages} onPageChange={setDetPage} className="pt-2" />
                 </>
               )}
             </div>
@@ -728,6 +763,37 @@ export default function VideoDetailPage() {
         initialEndTime={clipTarget?.endTime}
         duration={video.duration || playerDuration || 0}
       />
+
+      {/* Reprocess confirmation — re-runs detection and replaces the results */}
+      <Modal
+        isOpen={reprocessOpen}
+        onClose={() => setReprocessOpen(false)}
+        title="Reprocess video"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setReprocessOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              icon={RefreshCw}
+              onClick={() => {
+                setReprocessOpen(false);
+                processMutation.mutate(id);
+              }}
+              isLoading={processMutation.isPending}
+            >
+              Reprocess
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-gray-600">
+          Detection and tracking run again on this video, and the current
+          detections, events and incidents are replaced when the new run
+          finishes. This can take a few minutes.
+        </p>
+      </Modal>
     </div>
   );
 }
@@ -775,10 +841,118 @@ function EventRow({ event, onSeek }) {
           </div>
           <button
             onClick={() => onSeek?.(event.firstSeen ?? 0)}
-            className="mt-3 text-xs text-indigo-600 transition-colors hover:text-indigo-800"
+            className="mt-3 text-xs text-blue-600 transition-colors hover:text-blue-800"
           >
             Jump to first appearance →
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── DetectionGroup: one collapsible card per unique trackId ──────────────────
+function DetectionGroup({ group, onSeek }) {
+  const [expanded, setExpanded] = useState(false);
+  const [imgError, setImgError] = useState(false);
+
+  const thumbUrl = detectionThumbnailUrl(group.bestThumb);
+  const style    = getObjectTypeStyle(group.objectType);
+  const attrs    = group.attributes ?? {};
+  const isPerson  = group.objectType === 'person';
+  const isVehicle = ['car', 'motorcycle', 'truck', 'bus', 'bicycle'].includes(group.objectType);
+
+  const duration = group.lastSeen - group.firstSeen;
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
+      {/* Summary row */}
+      <button
+        className="flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-gray-50"
+        onClick={() => setExpanded((e) => !e)}
+      >
+        {/* Thumbnail */}
+        <div className="h-14 w-16 flex-shrink-0 overflow-hidden rounded-lg bg-gray-900">
+          {thumbUrl && !imgError ? (
+            <img
+              src={thumbUrl}
+              alt={group.objectType}
+              className="h-full w-full object-cover"
+              onError={() => setImgError(true)}
+            />
+          ) : (
+            <div
+              className="flex h-full w-full items-center justify-center text-xs font-bold uppercase"
+              style={{ color: style.hex, backgroundColor: style.soft }}
+            >
+              {group.objectType.slice(0, 3)}
+            </div>
+          )}
+        </div>
+
+        {/* Info */}
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="rounded-full px-2 py-0.5 text-xs font-semibold capitalize"
+              style={{ backgroundColor: style.soft, color: style.hex }}
+            >
+              {group.objectType}
+            </span>
+            <span className="text-xs text-gray-400">Track #{group.trackId}</span>
+          </div>
+          <div className="mt-1 flex flex-wrap gap-3 text-xs text-gray-500">
+            <span>{group.dets.length} frame{group.dets.length !== 1 ? 's' : ''}</span>
+            <span>
+              {formatTimestamp(group.firstSeen)}
+              {duration > 0 ? ` – ${formatTimestamp(group.lastSeen)}` : ''}
+            </span>
+            <span>Best conf: {formatConfidence(group.bestConf)}</span>
+            {isPerson && attrs.shirtColor && attrs.shirtColor !== 'unknown' && (
+              <span>Shirt: {attrs.shirtColor}</span>
+            )}
+            {isVehicle && attrs.vehicleColor && attrs.vehicleColor !== 'unknown' && (
+              <span>Color: {attrs.vehicleColor}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onSeek?.(group.firstSeen); }}
+            className="text-xs text-blue-600 hover:text-blue-800 transition-colors whitespace-nowrap"
+          >
+            Jump →
+          </button>
+          {expanded
+            ? <ChevronUp size={16} className="text-gray-400" />
+            : <ChevronDown size={16} className="text-gray-400" />}
+        </div>
+      </button>
+
+      {/* Expanded: individual frame detections */}
+      {expanded && (
+        <div className="border-t border-gray-100 divide-y divide-gray-50 max-h-72 overflow-y-auto">
+          {group.dets.map((det) => (
+            <div key={det._id} className="flex items-center justify-between px-4 py-2 hover:bg-gray-50">
+              <span className="text-xs text-gray-500 tabular-nums">
+                Frame {det.frameNumber} · {formatTimestamp(det.timestamp)}
+              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-gray-400">
+                  {formatConfidence(det.confidence)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onSeek?.(det.timestamp)}
+                  className="text-xs text-blue-500 hover:text-blue-700"
+                >
+                  Seek
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

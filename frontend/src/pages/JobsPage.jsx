@@ -1,10 +1,13 @@
 import React from 'react';
-import { RefreshCw, XCircle, RotateCcw, Briefcase, AlertCircle } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeadCell, TableRow } from 'flowbite-react';
+import { AlertCircle, Briefcase, CheckCircle2, Clock, Loader, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
 import { useJobs, useCancelJob, useRetryJob } from '../hooks/useJob';
 import { StatusBadge } from '../components/common/Badge';
 import Button from '../components/common/Button';
 import Spinner from '../components/common/Spinner';
 import EmptyState from '../components/common/EmptyState';
+import MetricCard from '../components/common/MetricCard';
+import PageHeader from '../components/layout/PageHeader';
 import { formatRelative, formatDateTime } from '../utils/formatters';
 
 function ProgressBar({ progress, status }) {
@@ -31,9 +34,9 @@ function ProgressBar({ progress, status }) {
   }
   // processing
   return (
-    <div className="w-full bg-indigo-100 rounded-full h-1.5 overflow-hidden">
+    <div className="w-full bg-blue-100 rounded-full h-1.5 overflow-hidden">
       <div
-        className="bg-indigo-600 h-1.5 rounded-full transition-all duration-500"
+        className="bg-blue-600 h-1.5 rounded-full transition-all duration-500"
         style={{ width: `${progress ?? 0}%` }}
       />
     </div>
@@ -45,24 +48,24 @@ function JobRow({ job, onCancel, onRetry, isCancelling, isRetrying }) {
   const canRetry = job.status === 'failed';
 
   return (
-    <tr className="hover:bg-gray-50 transition-colors">
+    <TableRow className="bg-white transition-colors">
       {/* Video name */}
-      <td className="px-4 py-3">
+      <TableCell className="px-4 py-3">
         <div>
           <p className="text-sm font-medium text-gray-900 truncate max-w-xs">
             {job.videoId?.originalName ?? `Job ${job._id}`}
           </p>
           <p className="text-xs text-gray-400 mt-0.5">ID: {job._id}</p>
         </div>
-      </td>
+      </TableCell>
 
       {/* Status */}
-      <td className="px-4 py-3">
+      <TableCell className="px-4 py-3">
         <StatusBadge status={job.status} />
-      </td>
+      </TableCell>
 
       {/* Progress */}
-      <td className="px-4 py-3 w-40">
+      <TableCell className="px-4 py-3 w-40">
         <div className="space-y-1">
           <ProgressBar progress={job.progress} status={job.status} />
           {job.status === 'processing' && (
@@ -74,23 +77,23 @@ function JobRow({ job, onCancel, onRetry, isCancelling, isRetrying }) {
             </p>
           )}
         </div>
-      </td>
+      </TableCell>
 
       {/* Created */}
-      <td className="px-4 py-3">
+      <TableCell className="px-4 py-3">
         <div>
           <p className="text-xs text-gray-600">{formatRelative(job.createdAt)}</p>
           <p className="text-xs text-gray-400">{formatDateTime(job.createdAt)}</p>
         </div>
-      </td>
+      </TableCell>
 
       {/* Updated */}
-      <td className="px-4 py-3">
+      <TableCell className="px-4 py-3">
         <p className="text-xs text-gray-500">{formatRelative(job.updatedAt ?? job.createdAt)}</p>
-      </td>
+      </TableCell>
 
       {/* Actions */}
-      <td className="px-4 py-3">
+      <TableCell className="px-4 py-3">
         <div className="flex items-center gap-1.5">
           {canCancel && (
             <Button size="xs" variant="ghost" icon={XCircle}
@@ -100,11 +103,11 @@ function JobRow({ job, onCancel, onRetry, isCancelling, isRetrying }) {
           {canRetry && (
             <Button size="xs" variant="ghost" icon={RotateCcw}
               onClick={() => onRetry(job._id)} isLoading={isRetrying}
-              className="text-indigo-500 hover:text-indigo-700 hover:bg-indigo-50">Retry</Button>
+              className="text-blue-500 hover:text-blue-700 hover:bg-blue-50">Retry</Button>
           )}
         </div>
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -122,14 +125,7 @@ export default function JobsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Processing Jobs</h2>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Monitor video analysis jobs. Active jobs refresh automatically.
-          </p>
-        </div>
+      <PageHeader title="Processing Jobs" description="Monitor video analysis jobs. Active jobs refresh automatically.">
         <Button
           variant="secondary"
           size="sm"
@@ -139,22 +135,19 @@ export default function JobsPage() {
         >
           Refresh
         </Button>
-      </div>
+      </PageHeader>
 
       {/* Status summary */}
       {jobs.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
           {[
-            { label: 'Total',      count: jobs.length,                        color: 'text-gray-700',   bg: 'bg-gray-50',   border: 'border-gray-200' },
-            { label: 'Processing', count: statusCounts.processing ?? 0,       color: 'text-blue-700',   bg: 'bg-blue-50',   border: 'border-blue-100' },
-            { label: 'Queued',     count: statusCounts.queued ?? 0,           color: 'text-yellow-700', bg: 'bg-yellow-50', border: 'border-yellow-100' },
-            { label: 'Completed',  count: statusCounts.completed ?? 0,        color: 'text-green-700',  bg: 'bg-green-50',  border: 'border-green-100' },
-            { label: 'Failed',     count: statusCounts.failed ?? 0,           color: 'text-red-700',    bg: 'bg-red-50',    border: 'border-red-100' },
-          ].map(({ label, count, color, bg, border }) => (
-            <div key={label} className={`${bg} border ${border} rounded-xl p-3 text-center`}>
-              <p className={`text-xl font-bold ${color}`}>{count}</p>
-              <p className="text-xs text-gray-500 mt-0.5">{label}</p>
-            </div>
+            { label: 'Total jobs', value: jobs.length, icon: Briefcase },
+            { label: 'Processing', value: statusCounts.processing ?? 0, icon: Loader },
+            { label: 'Queued', value: statusCounts.queued ?? 0, icon: Clock, iconClass: 'bg-yellow-50 text-yellow-700' },
+            { label: 'Completed', value: statusCounts.completed ?? 0, icon: CheckCircle2, iconClass: 'bg-green-50 text-green-700' },
+            { label: 'Failed', value: statusCounts.failed ?? 0, icon: XCircle, iconClass: 'bg-red-50 text-red-700' },
+          ].map(({ label, ...metric }) => (
+            <MetricCard key={label} label={label} {...metric} />
           ))}
         </div>
       )}
@@ -162,7 +155,7 @@ export default function JobsPage() {
       {/* Loading */}
       {isLoading && (
         <div className="flex items-center justify-center py-20">
-          <Spinner size="lg" color="indigo" />
+          <Spinner size="lg" color="blue" />
         </div>
       )}
 
@@ -187,20 +180,18 @@ export default function JobsPage() {
 
       {/* Table */}
       {!isLoading && jobs.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+        <section aria-labelledby="job-queue" className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+          <h2 id="job-queue" className="border-b border-gray-200 px-5 py-4 text-lg font-semibold text-gray-900">Job queue</h2>
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-50 border-b border-gray-100">
-                  <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Video</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Status</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Progress</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Created</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Updated</th>
-                  <th className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
+            <Table hoverable aria-labelledby="job-queue" theme={{ root: { shadow: 'hidden' } }}>
+              <TableHead>
+                <TableRow>
+                  {['Video', 'Status', 'Progress', 'Created', 'Updated', 'Actions'].map((label) => (
+                    <TableHeadCell key={label} scope="col" className="bg-gray-50 px-4 py-3 text-gray-600">{label}</TableHeadCell>
+                  ))}
+                </TableRow>
+              </TableHead>
+              <TableBody className="divide-y divide-gray-100">
                 {jobs.map((job) => (
                   <JobRow
                     key={job._id}
@@ -211,10 +202,10 @@ export default function JobsPage() {
                     isRetrying={retryMutation.isPending && retryMutation.variables === job._id}
                   />
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

@@ -296,12 +296,12 @@ const VideoPlayer = forwardRef(function VideoPlayer(
             />
             {/* played */}
             <div
-              className="absolute inset-y-0 left-0 bg-indigo-500 rounded-full"
+              className="absolute inset-y-0 left-0 bg-blue-500 rounded-full"
               style={{ width: `${pct}%` }}
             />
             {/* thumb */}
             <div
-              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 bg-indigo-500 border-2 border-white rounded-full shadow transition-transform duration-150 group-hover/bar:scale-110"
+              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 bg-blue-500 border-2 border-white rounded-full shadow transition-transform duration-150 group-hover/bar:scale-110"
               style={{ left: `${pct}%` }}
             />
           </div>
@@ -332,7 +332,7 @@ const VideoPlayer = forwardRef(function VideoPlayer(
               step={0.05}
               value={muted ? 0 : volume}
               onChange={(e) => setVol(parseFloat(e.target.value))}
-              className="w-0 opacity-0 group-hover/vol:w-20 group-hover/vol:opacity-100 transition-all duration-200 accent-indigo-500 h-1 ml-1"
+              className="w-0 opacity-0 group-hover/vol:w-20 group-hover/vol:opacity-100 transition-all duration-200 accent-blue-500 h-1 ml-1"
               aria-label="Volume"
             />
           </div>
@@ -366,7 +366,7 @@ const VideoPlayer = forwardRef(function VideoPlayer(
                     onClick={() => applySpeed(s)}
                     className="flex items-center gap-2 w-full px-4 py-1.5 text-xs text-white/85 hover:bg-white/10 transition-colors"
                   >
-                    {speed === s && <Check size={12} className="text-indigo-400" />}
+                    {speed === s && <Check size={12} className="text-blue-400" />}
                     {speed !== s && <span className="w-3" />}
                     {s}×
                   </button>

@@ -6,6 +6,7 @@ import Spinner from '../components/common/Spinner';
 import EmptyState from '../components/common/EmptyState';
 import Modal from '../components/common/Modal';
 import VideoPlayer from '../components/video/VideoPlayer';
+import PageHeader from '../components/layout/PageHeader';
 import { clipsApi } from '../api/incidents';
 import { formatTimestamp, formatRelative } from '../utils/formatters';
 
@@ -28,17 +29,11 @@ export default function SavedClipsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h2 className="text-2xl font-bold text-gray-900">Saved Clips</h2>
-        <p className="text-sm text-gray-500 mt-0.5">
-          Your library of clipped incidents and footage moments.
-        </p>
-      </div>
+      <PageHeader title="Saved Clips" description="Review and download saved excerpts from your footage." />
 
       {isLoading && (
         <div className="flex items-center justify-center py-20">
-          <Spinner size="lg" color="indigo" />
+          <Spinner size="lg" color="blue" />
         </div>
       )}
 

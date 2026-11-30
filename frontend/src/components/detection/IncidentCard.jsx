@@ -111,7 +111,7 @@ export default function IncidentCard({ incident, onJump, onMakeClip, onTriage, i
                   type="button"
                   disabled={isTriaging}
                   onClick={() => onTriage(incident, { reviewStatus: 'acknowledged' })}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 transition-colors hover:text-indigo-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 transition-colors hover:text-blue-800 disabled:opacity-50"
                 >
                   <Check size={12} /> Acknowledge
                 </button>

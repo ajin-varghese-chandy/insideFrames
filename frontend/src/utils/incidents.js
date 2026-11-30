@@ -5,7 +5,7 @@
 
 export const REVIEW_STATUS_META = {
   new:           { label: 'New',           variant: 'blue'   },
-  acknowledged:  { label: 'Acknowledged',  variant: 'indigo' },
+  acknowledged:  { label: 'Acknowledged',  variant: 'blue' },
   investigating: { label: 'Investigating', variant: 'yellow' },
   resolved:      { label: 'Resolved',      variant: 'green'  },
   dismissed:     { label: 'Dismissed',     variant: 'gray'   },

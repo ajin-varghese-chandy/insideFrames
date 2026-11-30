@@ -13,6 +13,7 @@ import EmptyState from '../components/common/EmptyState';
 import Pagination from '../components/common/Pagination';
 import Modal from '../components/common/Modal';
 import ClipModal from '../components/common/ClipModal';
+import PageHeader from '../components/layout/PageHeader';
 
 import { useIncidentQueue, useUpdateIncident, useAddIncidentNote } from '../hooks/useIncidents';
 import { detectionThumbnailUrl } from '../utils/thumbnails';
@@ -50,7 +51,6 @@ function StatCard({ label, value, tone = 'gray', active, onClick }) {
   const tones = {
     gray:   'text-gray-700 bg-gray-50 border-gray-200',
     blue:   'text-blue-700 bg-blue-50 border-blue-100',
-    indigo: 'text-indigo-700 bg-indigo-50 border-indigo-100',
     yellow: 'text-yellow-700 bg-yellow-50 border-yellow-100',
     green:  'text-green-700 bg-green-50 border-green-100',
   };
@@ -61,7 +61,7 @@ function StatCard({ label, value, tone = 'gray', active, onClick }) {
       onClick={onClick}
       aria-pressed={active}
       className={`rounded-xl border p-3 text-left transition-all ${
-        active ? 'ring-2 ring-indigo-500 ring-offset-1' : 'hover:shadow-sm'
+        active ? 'ring-2 ring-blue-500 ring-offset-1' : 'hover:shadow-sm'
       } ${tones[tone] ?? tones.gray}`}
     >
       <p className="text-xl font-bold tabular-nums">{value}</p>
@@ -282,7 +282,7 @@ function IncidentDetailModal({ incident, onClose, onTriage, onNote, pending, not
               <select
                 value={incident.severity}
                 onChange={(e) => onTriage(incident, { severity: e.target.value })}
-                className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
               >
                 {SEVERITY_OPTIONS.map(({ value, label }) => (
                   <option key={value} value={value}>{label}</option>
@@ -358,7 +358,7 @@ function IncidentDetailModal({ incident, onClose, onTriage, onNote, pending, not
                   rows={2}
                   maxLength={2000}
                   placeholder="Add an investigation note…"
-                  className="min-h-[42px] flex-1 resize-y rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                  className="min-h-[42px] flex-1 resize-y rounded-lg border border-gray-200 px-3 py-2 text-xs text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
                 />
                 <Button size="xs" type="submit" isLoading={notePending} disabled={!note.trim()}>
                   Add note
@@ -433,26 +433,19 @@ export default function IncidentsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900">Incident Review</h2>
-          <p className="mt-0.5 text-sm text-gray-500">
-            Triage detected falls, accidents and anomalies across every video.
-          </p>
-        </div>
+      <PageHeader title="Incident Review" description="Triage detected falls, accidents, and anomalies across your footage.">
         <div className="flex items-center gap-2 text-xs text-gray-500">
-          {isFetching && !isLoading && <Spinner size="sm" color="indigo" />}
+          {isFetching && !isLoading && <Spinner size="sm" color="blue" />}
           <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-600">
             {total} matching
           </span>
           {counts.total > 0 && (
-            <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-medium text-indigo-600">
+            <span className="rounded-full bg-blue-50 px-2.5 py-1 font-medium text-blue-600">
               {counts.byStatus?.new ?? 0} new
             </span>
           )}
         </div>
-      </div>
+      </PageHeader>
 
       {/* Status summary */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -464,7 +457,7 @@ export default function IncidentsPage() {
           onClick={() => changeFilter(setStatus)('open')}
         />
         <StatCard label="New" value={counts.byStatus?.new ?? 0} tone="blue" active={status === 'new'} onClick={() => changeFilter(setStatus)('new')} />
-        <StatCard label="Acknowledged" value={counts.byStatus?.acknowledged ?? 0} tone="indigo" active={status === 'acknowledged'} onClick={() => changeFilter(setStatus)('acknowledged')} />
+        <StatCard label="Acknowledged" value={counts.byStatus?.acknowledged ?? 0} tone="blue" active={status === 'acknowledged'} onClick={() => changeFilter(setStatus)('acknowledged')} />
         <StatCard label="Investigating" value={counts.byStatus?.investigating ?? 0} tone="yellow" active={status === 'investigating'} onClick={() => changeFilter(setStatus)('investigating')} />
         <StatCard label="Resolved" value={counts.byStatus?.resolved ?? 0} tone="green" active={status === 'resolved'} onClick={() => changeFilter(setStatus)('resolved')} />
         <StatCard label="Dismissed" value={counts.byStatus?.dismissed ?? 0} tone="gray" active={status === 'dismissed'} onClick={() => changeFilter(setStatus)('dismissed')} />
@@ -481,7 +474,7 @@ export default function IncidentsPage() {
               aria-pressed={status === value}
               className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                 status === value
-                  ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                  ? 'border-blue-600 bg-blue-600 text-white shadow-sm'
                   : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
               }`}
             >
@@ -497,7 +490,7 @@ export default function IncidentsPage() {
             value={type}
             onChange={(e) => changeFilter(setType)(e.target.value)}
             aria-label="Filter by type"
-            className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+            className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
           >
             <option value="all">All types</option>
             {INCIDENT_TYPE_OPTIONS.map(({ value, label }) => (
@@ -509,7 +502,7 @@ export default function IncidentsPage() {
             value={severity}
             onChange={(e) => changeFilter(setSeverity)(e.target.value)}
             aria-label="Filter by severity"
-            className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+            className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
           >
             <option value="all">All severities</option>
             {SEVERITY_OPTIONS.map(({ value, label }) => (
@@ -521,7 +514,7 @@ export default function IncidentsPage() {
             value={assignee}
             onChange={(e) => changeFilter(setAssignee)(e.target.value)}
             aria-label="Filter by assignee"
-            className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+            className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
           >
             <option value="all">Anyone</option>
             <option value="me">Assigned to me</option>
@@ -534,7 +527,7 @@ export default function IncidentsPage() {
               value={sort}
               onChange={(e) => changeFilter(setSort)(e.target.value)}
               aria-label="Sort incidents"
-              className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+              className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
             >
               {SORT_OPTIONS.map(({ value, label }) => (
                 <option key={value} value={value}>{label}</option>
@@ -547,7 +540,7 @@ export default function IncidentsPage() {
       {/* Loading */}
       {isLoading && (
         <div className="flex items-center justify-center py-20">
-          <Spinner size="lg" color="indigo" />
+          <Spinner size="lg" color="blue" />
         </div>
       )}
 

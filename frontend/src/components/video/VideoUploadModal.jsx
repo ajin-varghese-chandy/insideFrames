@@ -6,7 +6,7 @@ import Button from '../common/Button';
 import { videosApi } from '../../api/videos';
 import { formatBytes } from '../../utils/formatters';
 
-const ACCEPTED = ['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/x-matroska', 'video/webm'];
+const ACCEPTED = ['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/x-matroska', 'video/matroska', 'video/webm', '.mkv'];
 
 function DropZone({ file, onFile, onClear }) {
   const [dragging, setDragging] = useState(false);
@@ -21,15 +21,17 @@ function DropZone({ file, onFile, onClear }) {
 
   if (file) {
     return (
-      <div className="flex items-center gap-3 p-4 bg-indigo-50 border border-indigo-200 rounded-xl">
-        <FileVideo size={24} className="text-indigo-600 flex-shrink-0" />
+      <div className="flex items-center gap-3 p-4 bg-blue-50 border border-blue-200 rounded-xl">
+        <FileVideo size={24} className="text-blue-600 flex-shrink-0" />
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-gray-900 truncate">{file.name}</p>
           <p className="text-xs text-gray-500">{formatBytes(file.size)}</p>
         </div>
         <button
+          type="button"
+          aria-label="Remove selected video"
           onClick={onClear}
-          className="p-1 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-white transition-colors"
+          className="p-1 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-white dark:hover:bg-slate-800 dark:hover:text-white transition-colors"
         >
           <X size={16} />
         </button>
@@ -45,8 +47,8 @@ function DropZone({ file, onFile, onClear }) {
       onClick={() => inputRef.current?.click()}
       className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${
         dragging
-          ? 'border-indigo-400 bg-indigo-50'
-          : 'border-gray-200 hover:border-indigo-300 hover:bg-gray-50'
+          ? 'border-blue-400 bg-blue-50'
+          : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
       }`}
     >
       <input
@@ -56,9 +58,9 @@ function DropZone({ file, onFile, onClear }) {
         accept={ACCEPTED.join(',')}
         onChange={(e) => e.target.files[0] && onFile(e.target.files[0])}
       />
-      <UploadCloud size={36} className={`mx-auto mb-3 ${dragging ? 'text-indigo-500' : 'text-gray-400'}`} />
+      <UploadCloud size={36} aria-hidden="true" className={`mx-auto mb-3 ${dragging ? 'text-blue-500 dark:text-blue-300' : 'text-gray-500 dark:text-slate-300'}`} />
       <p className="text-sm font-medium text-gray-700 mb-1">
-        Drop a video file here, or <span className="text-indigo-600">browse</span>
+        Drop a video file here, or <span className="text-blue-600">browse</span>
       </p>
       <p className="text-xs text-gray-400">MP4, MOV, AVI, MKV, WebM</p>
     </div>
@@ -156,7 +158,7 @@ export default function VideoUploadModal({ isOpen, onClose }) {
               </div>
               <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
                 <div
-                  className="bg-indigo-600 h-full rounded-full transition-all duration-300"
+                  className="bg-blue-600 h-full rounded-full transition-all duration-300"
                   style={{ width: `${progress}%` }}
                 />
               </div>
@@ -181,7 +183,7 @@ export default function VideoUploadModal({ isOpen, onClose }) {
                 value={form.name}
                 onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
                 placeholder="Enter a descriptive name"
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="w-full bg-white text-gray-900 placeholder:text-gray-500 disabled:opacity-60 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 required
                 disabled={isUploading}
               />
@@ -194,7 +196,7 @@ export default function VideoUploadModal({ isOpen, onClose }) {
                   value={form.location}
                   onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))}
                   placeholder="e.g. Lobby, Gate A"
-                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  className="w-full bg-white text-gray-900 placeholder:text-gray-500 disabled:opacity-60 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   disabled={isUploading}
                 />
               </div>
@@ -205,7 +207,7 @@ export default function VideoUploadModal({ isOpen, onClose }) {
                   value={form.cameraName}
                   onChange={(e) => setForm((p) => ({ ...p, cameraName: e.target.value }))}
                   placeholder="e.g. CAM-01"
-                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  className="w-full bg-white text-gray-900 placeholder:text-gray-500 disabled:opacity-60 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   disabled={isUploading}
                 />
               </div>
@@ -216,7 +218,7 @@ export default function VideoUploadModal({ isOpen, onClose }) {
                 type="date"
                 value={form.recordingDate}
                 onChange={(e) => setForm((p) => ({ ...p, recordingDate: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                className="w-full bg-white text-gray-900 placeholder:text-gray-500 disabled:opacity-60 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 disabled={isUploading}
               />
             </div>

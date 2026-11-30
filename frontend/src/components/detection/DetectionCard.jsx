@@ -135,7 +135,7 @@ export default function DetectionCard({ detection, onSeek }) {
 
           <button
             onClick={() => onSeek?.(detection.timestamp)}
-            className="flex items-center gap-1.5 mt-1.5 text-xs text-indigo-600 hover:text-indigo-800 transition-colors"
+            className="flex items-center gap-1.5 mt-1.5 text-xs text-blue-600 hover:text-blue-800 transition-colors"
           >
             <Clock size={12} />
             {formatTimestamp(detection.timestamp)}

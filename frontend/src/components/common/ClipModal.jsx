@@ -107,10 +107,10 @@ export default function ClipModal({
       <div className="space-y-4">
         {/* Incident context */}
         {incident && (
-          <div className="flex items-center gap-2 text-sm bg-indigo-50 text-indigo-700 px-3 py-2 rounded-lg">
+          <div className="flex items-center gap-2 text-sm bg-blue-50 text-blue-700 px-3 py-2 rounded-lg">
             <Video size={14} />
             <span className="font-medium capitalize">{incident.type}</span>
-            <span className="text-indigo-400">·</span>
+            <span className="text-blue-400">·</span>
             <span className="text-xs truncate">{incident.description}</span>
           </div>
         )}
@@ -142,7 +142,7 @@ export default function ClipModal({
                   onChange={(e) => setStartField(e.target.value)}
                   step={1}
                   min={0}
-                  className="flex-1 w-full px-2 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="flex-1 min-w-0 w-full bg-white text-gray-900 px-2 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <button
                   onClick={() => nudge('start', 5)}
@@ -168,7 +168,7 @@ export default function ClipModal({
                   onChange={(e) => setEndField(e.target.value)}
                   step={1}
                   min={1}
-                  className="flex-1 w-full px-2 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="flex-1 min-w-0 w-full bg-white text-gray-900 px-2 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <button
                   onClick={() => nudge('end', 5)}
@@ -188,7 +188,7 @@ export default function ClipModal({
                 onClick={() => { setEnd(clampEnd(start + len)); setDirty(true); }}
                 className={`text-xs px-2.5 py-1 rounded-full transition-colors ${
                   Math.round(end - start) === len
-                    ? 'bg-indigo-600 text-white'
+                    ? 'bg-blue-600 text-white'
                     : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
                 }`}
               >
@@ -219,7 +219,7 @@ export default function ClipModal({
         <div className="bg-black rounded-lg overflow-hidden aspect-video relative">
           {generating && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-black/70">
-              <div className="w-8 h-8 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin" />
+              <div className="w-8 h-8 border-2 border-blue-300 border-t-blue-600 rounded-full animate-spin" />
               <span className="text-xs text-gray-300">Cutting clip…</span>
             </div>
           )}

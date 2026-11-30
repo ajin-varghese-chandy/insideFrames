@@ -295,7 +295,7 @@ export default function TrackTimeline({
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600">
+          <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-600">
             <Clock size={18} />
           </div>
           <div>
@@ -399,7 +399,7 @@ export default function TrackTimeline({
           <button
             type="button"
             onClick={() => setHidden(new Set())}
-            className="text-[11px] font-medium text-indigo-600 hover:text-indigo-800"
+            className="text-[11px] font-medium text-blue-600 hover:text-blue-800"
           >
             Show all
           </button>
@@ -589,7 +589,7 @@ export default function TrackTimeline({
                       <button
                         key={cluster.key}
                         type="button"
-                        className="absolute top-1/2 z-10 flex h-6 -translate-y-1/2 items-center justify-center overflow-hidden rounded-md border shadow-sm transition hover:z-20 hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                        className="absolute top-1/2 z-10 flex h-6 -translate-y-1/2 items-center justify-center overflow-hidden rounded-md border shadow-sm transition hover:z-20 hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                         style={{
                           left: `${left}%`,
                           width: `${width}%`,
@@ -632,11 +632,11 @@ export default function TrackTimeline({
 
             {/* Playhead */}
             <div
-              className="pointer-events-none absolute inset-y-0 z-20 w-px bg-indigo-500"
+              className="pointer-events-none absolute inset-y-0 z-20 w-px bg-blue-500"
               style={{ left: `${playheadPct}%` }}
             >
-              <div className="absolute -left-[5px] top-0 h-3 w-[11px] rounded-b-sm bg-indigo-500 shadow" />
-              <div className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-indigo-500" />
+              <div className="absolute -left-[5px] top-0 h-3 w-[11px] rounded-b-sm bg-blue-500 shadow" />
+              <div className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-blue-500" />
             </div>
           </div>
         </div>
