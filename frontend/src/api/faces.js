@@ -18,6 +18,11 @@ export const facesApi = {
       })
       .then((r) => r.data.data),
 
+  createPersonFromSample: (sampleId, payload) =>
+    apiClient
+      .post('/faces/people/from-sample', { sampleId, ...payload })
+      .then((r) => r.data.data),
+
   updatePerson: (id, payload) =>
     apiClient.patch(`/faces/people/${id}`, payload).then((r) => r.data.data),
 

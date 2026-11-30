@@ -12,6 +12,8 @@ import Spinner from '../components/common/Spinner';
 import EmptyState from '../components/common/EmptyState';
 import Modal from '../components/common/Modal';
 import Pagination from '../components/common/Pagination';
+import MetricCard from '../components/common/MetricCard';
+import PageHeader from '../components/layout/PageHeader';
 
 import { facesApi } from '../api/faces';
 import { faceImageUrl } from '../utils/thumbnails';
@@ -32,26 +34,6 @@ const STATUS_META = {
 function StatusBadge({ status }) {
   const meta = STATUS_META[status] ?? { variant: 'gray', label: status || 'Unknown' };
   return <Badge variant={meta.variant} size="sm" dot>{meta.label}</Badge>;
-}
-
-function StatCard({ icon: Icon, label, value, tone = 'indigo' }) {
-  const tones = {
-    indigo: 'bg-indigo-50 text-indigo-600',
-    green:  'bg-green-50 text-green-600',
-    yellow: 'bg-yellow-50 text-yellow-600',
-    blue:   'bg-blue-50 text-blue-600',
-  };
-  return (
-    <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
-      <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${tones[tone]}`}>
-        <Icon size={18} />
-      </span>
-      <div>
-        <p className="text-xl font-bold tabular-nums text-gray-900">{value ?? '—'}</p>
-        <p className="text-xs font-medium text-gray-500">{label}</p>
-      </div>
-    </div>
-  );
 }
 
 function FaceImage({ src, alt, className = '', iconSize = 28 }) {
@@ -82,7 +64,7 @@ function FaceImage({ src, alt, className = '', iconSize = 28 }) {
 
 // ─── Register / edit person ───────────────────────────────────────────────────
 
-function PersonFormModal({ isOpen, onClose, person, onSaved }) {
+function PersonFormModal({ isOpen, onClose, person, sample, onSaved }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
@@ -91,6 +73,7 @@ function PersonFormModal({ isOpen, onClose, person, onSaved }) {
   const [error, setError] = useState(null);
 
   const isEdit = !!person;
+  const isFromSample = !!sample && !person;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -99,7 +82,7 @@ function PersonFormModal({ isOpen, onClose, person, onSaved }) {
     setFile(null);
     setPreview(null);
     setError(null);
-  }, [isOpen, person]);
+  }, [isOpen, person, sample]);
 
   useEffect(() => {
     if (!file) {
@@ -125,6 +108,9 @@ function PersonFormModal({ isOpen, onClose, person, onSaved }) {
         }
         return facesApi.updatePerson(person._id, { name: name.trim(), notes: notes.trim() });
       }
+      if (isFromSample) {
+        return facesApi.createPersonFromSample(sample._id, { name: name.trim(), notes: notes.trim() });
+      }
       return facesApi.createPerson(form);
     },
     onSuccess: () => {
@@ -137,13 +123,13 @@ function PersonFormModal({ isOpen, onClose, person, onSaved }) {
     },
   });
 
-  const canSubmit = name.trim().length > 0 && (isEdit || !!file) && !mutation.isPending;
+  const canSubmit = name.trim().length > 0 && (isEdit || isFromSample || !!file) && !mutation.isPending;
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isEdit ? `Edit ${person?.name}` : 'Register a person'}
+      title={isEdit ? `Edit ${person?.name}` : isFromSample ? 'Register detected face' : 'Register a person'}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
@@ -168,7 +154,7 @@ function PersonFormModal({ isOpen, onClose, person, onSaved }) {
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Daniel Okafor"
             maxLength={120}
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
 
@@ -183,38 +169,47 @@ function PersonFormModal({ isOpen, onClose, person, onSaved }) {
             rows={2}
             maxLength={500}
             placeholder="Role, department, reference number…"
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
 
         <div>
           <p className="mb-1 text-sm font-medium text-gray-700">
-            {isEdit ? 'Replace photo' : 'Photo'} {!isEdit && <span className="text-red-500">*</span>}
+            {isEdit ? 'Replace photo' : isFromSample ? 'Detected face' : 'Photo'} {!isEdit && !isFromSample && <span className="text-red-500">*</span>}
           </p>
           <div className="flex items-start gap-4">
             <div className="h-28 w-28 flex-shrink-0 overflow-hidden rounded-xl border border-gray-200">
               <FaceImage
-                src={preview || (isEdit ? faceImageUrl(person?.thumbnailPath) : null)}
+                src={preview || (isEdit ? faceImageUrl(person?.thumbnailPath) : isFromSample ? faceImageUrl(sample?.thumbnailPath) : null)}
                 alt="Face preview"
                 className="h-full w-full"
                 iconSize={26}
               />
             </div>
             <div className="flex-1">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
-                <Upload size={15} />
-                {file ? 'Change photo' : 'Choose photo'}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/bmp"
-                  className="hidden"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
-                />
-              </label>
-              {file && <p className="mt-1 truncate text-xs text-gray-500">{file.name}</p>}
-              <p className="mt-2 text-xs text-gray-400">
-                One clear, front-facing face. A passport-style photo works best.
-              </p>
+              {!isFromSample && (
+                <>
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+                    <Upload size={15} />
+                    {file ? 'Change photo' : 'Choose photo'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/bmp"
+                      className="hidden"
+                      onChange={(e) => setFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                  {file && <p className="mt-1 truncate text-xs text-gray-500">{file.name}</p>}
+                  <p className="mt-2 text-xs text-gray-400">
+                    One clear, front-facing face. A passport-style photo works best.
+                  </p>
+                </>
+              )}
+              {isFromSample && (
+                <p className="mt-2 text-xs text-gray-400">
+                  This detected face will be enrolled as a new person.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -373,7 +368,7 @@ function PeopleTab({ onRegister }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter by name or note…"
-            className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
           />
         </div>
         <Button icon={UserPlus} onClick={onRegister}>Register person</Button>
@@ -552,14 +547,14 @@ function SearchTab() {
         )}
 
         {busy && (
-          <div className="mt-4 rounded-lg bg-indigo-50 p-3">
-            <div className="flex items-center gap-2 text-sm font-medium text-indigo-700">
+          <div className="mt-4 rounded-lg bg-blue-50 p-3">
+            <div className="flex items-center gap-2 text-sm font-medium text-blue-700">
               <Spinner size="sm" />
               {job.stage || 'Working…'}
             </div>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-indigo-100">
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
               <div
-                className="h-full rounded-full bg-indigo-500 transition-all"
+                className="h-full rounded-full bg-blue-500 transition-all"
                 style={{ width: `${job.progress || 0}%` }}
               />
             </div>
@@ -586,7 +581,7 @@ function SearchTab() {
             { icon: Clock, title: 'Jump straight to the moment', body: 'Every result links to the exact timestamp in the source video.' },
           ].map(({ icon: Icon, title, body }) => (
             <div key={title} className="rounded-xl border border-gray-100 bg-white p-4">
-              <Icon size={18} className="text-indigo-500" />
+              <Icon size={18} className="text-blue-500" />
               <p className="mt-2 text-sm font-medium text-gray-800">{title}</p>
               <p className="mt-1 text-xs text-gray-500">{body}</p>
             </div>
@@ -704,6 +699,7 @@ function AppearancesTab() {
   const [personId, setPersonId] = useState('');
   const [matched, setMatched] = useState('all');
   const [page, setPage] = useState(1);
+  const [registerSample, setRegisterSample] = useState(null);
 
   const { data: peopleData } = useQuery({
     queryKey: ['faces', 'people'],
@@ -718,9 +714,11 @@ function AppearancesTab() {
     return p;
   }, [page, personId, matched]);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
     queryKey: ['faces', 'appearances', params],
     queryFn: () => facesApi.appearances(params),
+    refetchInterval: 15_000,
+    refetchOnMount: 'always',
   });
 
   const samples = data?.samples ?? [];
@@ -730,9 +728,10 @@ function AppearancesTab() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <select
+          aria-label="Filter by registered person"
           value={personId}
           onChange={(e) => { setPersonId(e.target.value); setPage(1); }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          className="rounded-lg border border-gray-300 bg-white text-gray-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
         >
           <option value="">All people</option>
           {(peopleData?.people ?? []).map((p) => (
@@ -741,23 +740,39 @@ function AppearancesTab() {
         </select>
 
         <select
+          aria-label="Filter by face match"
           value={matched}
           onChange={(e) => { setMatched(e.target.value); setPage(1); }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          className="rounded-lg border border-gray-300 bg-white text-gray-900 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
         >
           <option value="all">All faces</option>
           <option value="matched">Named only</option>
           <option value="unmatched">Unknown only</option>
         </select>
+        <Button type="button" variant="secondary" icon={RefreshCw} isLoading={isFetching} onClick={() => refetch()}>
+          Refresh faces
+        </Button>
       </div>
 
       {isLoading ? (
         <div className="flex justify-center py-16"><Spinner size="lg" /></div>
+      ) : isError ? (
+        <EmptyState
+          icon={AlertCircle}
+          title="Couldn’t load detected faces"
+          description={error?.response?.data?.message || 'Check that the server is running, then try again.'}
+          action={<Button variant="secondary" onClick={() => refetch()}>Retry</Button>}
+        />
       ) : samples.length === 0 ? (
         <EmptyState
           icon={ScanFace}
-          title="No faces detected yet"
-          description="Process a video — faces found in person tracks will appear here, even when they don’t match a registered person."
+          title={personId || matched !== 'all' ? 'No faces match these filters' : 'No faces detected yet'}
+          description={personId || matched !== 'all' ? 'Clear the filters to see all detected faces.' : 'Process a video or extract its faces to see detected faces here.'}
+          action={(personId || matched !== 'all') && (
+            <Button variant="secondary" onClick={() => { setPersonId(''); setMatched('all'); setPage(1); }}>
+              Clear filters
+            </Button>
+          )}
         />
       ) : (
         <>
@@ -765,16 +780,17 @@ function AppearancesTab() {
             {samples.map((sample) => {
               const video = sample.videoId || {};
               return (
-                <button
+                <article
                   key={sample._id}
-                  type="button"
-                  onClick={() =>
-                    sample.videoId?._id &&
-                    navigate(`/videos/${sample.videoId._id}?t=${sample.timestamp ?? 0}`)
-                  }
                   className="group overflow-hidden rounded-xl border border-gray-100 bg-white text-left shadow-sm transition-shadow hover:shadow-md"
                 >
-                  <div className="relative aspect-square w-full bg-gray-900">
+                  <button
+                    type="button"
+                    aria-label="Open face in video"
+                    disabled={!sample.videoId?._id}
+                    onClick={() => navigate(`/videos/${sample.videoId._id}?t=${sample.timestamp ?? 0}`)}
+                    className="relative block aspect-square w-full bg-gray-900"
+                  >
                     <FaceImage
                       src={faceImageUrl(sample.thumbnailPath)}
                       alt={sample.personName || 'Detected face'}
@@ -790,17 +806,30 @@ function AppearancesTab() {
                         Unknown
                       </span>
                     )}
-                  </div>
+                  </button>
                   <div className="p-2">
                     <p className="truncate text-xs font-medium text-gray-800">
                       {video.cameraName || video.originalName || 'Video'}
                     </p>
-                    <p className="mt-0.5 flex items-center gap-1 text-[11px] text-gray-500">
-                      <Play size={10} />
-                      {formatTimestamp(sample.timestamp)}
-                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <p className="flex items-center gap-1 text-[11px] text-gray-500">
+                        <Play size={10} />
+                        {formatTimestamp(sample.timestamp)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setRegisterSample(sample);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-blue-600 hover:bg-blue-50"
+                        title="Register this face as a person"
+                      >
+                        <UserPlus size={11} /> Register
+                      </button>
+                    </div>
                   </div>
-                </button>
+                </article>
               );
             })}
           </div>
@@ -814,6 +843,13 @@ function AppearancesTab() {
           )}
         </>
       )}
+
+      <PersonFormModal
+        isOpen={!!registerSample}
+        sample={registerSample}
+        onClose={() => setRegisterSample(null)}
+        onSaved={() => setRegisterSample(null)}
+      />
     </div>
   );
 }
@@ -831,39 +867,31 @@ export default function FacesPage() {
   });
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-gray-900">
-            <ScanFace size={24} className="text-indigo-600" />
-            Faces
-          </h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Register people once, then identify them automatically in every processed video.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <PageHeader title="Faces" description="Register people and review face matches in processed footage.">
         <Button icon={UserPlus} onClick={() => setRegisterOpen(true)}>
           Register person
         </Button>
-      </header>
+      </PageHeader>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={Users} label="Registered people" value={stats?.people} tone="indigo" />
-        <StatCard icon={CheckCircle2} label="Ready to match" value={stats?.ready} tone="green" />
-        <StatCard icon={Clock} label="Processing" value={stats?.pending} tone="yellow" />
-        <StatCard icon={Sparkles} label="Faces in footage" value={stats?.samples} tone="blue" />
+        <MetricCard icon={Users} label="Registered people" value={stats?.people} />
+        <MetricCard icon={CheckCircle2} label="Ready to match" value={stats?.ready} iconClass="bg-green-50 text-green-700" />
+        <MetricCard icon={Clock} label="Processing" value={stats?.pending} iconClass="bg-yellow-50 text-yellow-700" />
+        <MetricCard icon={Sparkles} label="Faces in footage" value={stats?.samples} />
       </div>
 
-      <div className="flex gap-1 overflow-x-auto border-b border-gray-200">
+      <div className="flex gap-1 overflow-x-auto rounded-lg border border-gray-200 bg-white p-1.5 shadow-sm">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            aria-pressed={tab === id}
+            className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors ${
               tab === id
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
+                ? 'bg-blue-50 text-blue-800'
+                : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
             }`}
           >
             <Icon size={16} />
