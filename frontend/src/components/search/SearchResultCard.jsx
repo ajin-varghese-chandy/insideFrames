@@ -49,7 +49,7 @@ export default function SearchResultCard({ result, layout = 'grid' }) {
 
   const attrs     = result.attributes ?? {};
   const objType   = result.objectType ?? 'unknown';
-  const style     = getObjectTypeStyle(objType);
+  const style     = getObjectTypeStyle(objType.charAt(0).toUpperCase() + objType.slice(1));
   const isPerson  = objType === 'person';
   const isVehicle = ['car', 'motorcycle', 'truck', 'bus', 'bicycle'].includes(objType);
 
@@ -102,18 +102,11 @@ export default function SearchResultCard({ result, layout = 'grid' }) {
         {formatTimestamp(result.timestamp)}
       </div>
 
-      <button
-        type="button"
-        onClick={handleJump}
-        className="absolute bottom-2 right-2 rounded-md bg-indigo-600/90 px-2 py-0.5 text-[11px] font-medium text-white opacity-0 shadow-sm backdrop-blur-sm transition-opacity group-hover:opacity-100"
-      >
-        Jump
-      </button>
     </div>
   );
 
   const Body = (
-    <div className="flex flex-1 flex-col gap-2.5 p-3.5">
+    <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-3.5">
       <div className="flex items-start justify-between gap-2">
         <p className="truncate text-sm font-semibold text-gray-900" title={result.video?.originalName}>
           {result.video?.originalName ?? 'Unknown video'}
@@ -164,7 +157,7 @@ export default function SearchResultCard({ result, layout = 'grid' }) {
         onClick={handleJump}
         className="mt-auto w-full"
       >
-        Jump to footage
+        Open at {formatTimestamp(result.timestamp)}
       </Button>
     </div>
   );
@@ -173,7 +166,7 @@ export default function SearchResultCard({ result, layout = 'grid' }) {
     return (
       <div className="group flex flex-col overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm transition-shadow hover:border-gray-200 hover:shadow-md sm:flex-row">
         <div className="sm:w-48 sm:flex-shrink-0">{Thumbnail}</div>
-        <div className="flex flex-1 flex-col">{Body}</div>
+        <div className="flex min-w-0 flex-1 flex-col">{Body}</div>
       </div>
     );
   }

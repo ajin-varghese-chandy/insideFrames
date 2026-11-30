@@ -1,26 +1,32 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { hashKey, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { searchApi } from '../api/search';
+import { videosApi } from '../api/videos';
 
-export function useSearch() {
-  const [filters, setFilters] = useState(null);
+export function useSearch(limit) {
+  const [{ filters, page }, setSearch] = useState({ filters: null, page: 1 });
+  const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ['search', filters],
-    queryFn: () => searchApi.search(filters),
+    queryKey: ['search', filters, page, limit],
+    queryFn: async () => {
+      const results = await searchApi.search(filters, page, limit);
+      if (page === 1) queryClient.invalidateQueries({ queryKey: ['searchHistory'] });
+      return results;
+    },
     enabled: filters !== null,
-    staleTime: 30_000,
+    retry: false,
   });
 
-  const runSearch = (newFilters) => {
-    setFilters(newFilters);
+  const runSearch = (nextFilters, nextPage) => {
+    if (page === nextPage && hashKey([filters]) === hashKey([nextFilters])) {
+      query.refetch();
+      return;
+    }
+    setSearch({ filters: nextFilters, page: nextPage });
   };
 
-  return {
-    ...query,
-    filters,
-    runSearch,
-  };
+  return { ...query, filters, page, runSearch };
 }
 
 export function useSearchHistory() {
@@ -29,4 +35,19 @@ export function useSearchHistory() {
     queryFn: () => searchApi.getSearchHistory(),
     staleTime: 60_000,
   });
+}
+
+export function useSearchVideos() {
+  const query = useInfiniteQuery({
+    queryKey: ['videos', 'search'],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => videosApi.getVideos(pageParam, 100),
+    getNextPageParam: ({ pagination }) => pagination.page < pagination.pages ? pagination.page + 1 : undefined,
+  });
+
+  return {
+    ...query,
+    videos: query.data?.pages.flatMap((page) => page.videos) ?? [],
+    total: query.data?.pages[0]?.pagination.total,
+  };
 }

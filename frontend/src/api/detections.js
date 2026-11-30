@@ -8,7 +8,7 @@ export const detectionsApi = {
 
   getEvents: (videoId, params = {}) =>
     apiClient
-      .get(`/videos/${videoId}/events`, { params })
+      .get(`/videos/${videoId}/events`, { params: { limit: 2000, ...params } })
       .then((r) => r.data.data),
 
   getEvent: (videoId, trackId, params = {}) =>
