@@ -9,35 +9,35 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // Monochrome theme anchored on the user's primary color (#1e1e1e).
-        // Redefining `blue` keeps all existing blue-* utilities consistent
-        // without touching hundreds of class names across the codebase.
+        // Themeable accent palette. Redefining `blue` and `primary` keeps all
+        // existing blue-* / primary-* utilities consistent while allowing the
+        // active color theme to change at runtime via CSS variables.
         blue: {
-          50:  '#f5f5f5',
-          100: '#e8e8e8',
-          200: '#d4d4d4',
-          300: '#b3b3b3',
-          400: '#8a8a8a',
-          500: '#5a5a5a',
-          600: '#1e1e1e',
-          700: '#1a1a1a',
-          800: '#141414',
-          900: '#0f0f0f',
-          950: '#0a0a0a',
+          50:  'var(--blue-50)',
+          100: 'var(--blue-100)',
+          200: 'var(--blue-200)',
+          300: 'var(--blue-300)',
+          400: 'var(--blue-400)',
+          500: 'var(--blue-500)',
+          600: 'var(--blue-600)',
+          700: 'var(--blue-700)',
+          800: 'var(--blue-800)',
+          900: 'var(--blue-900)',
+          950: 'var(--blue-950)',
         },
         primary: {
-          50:  '#f5f5f5',
-          100: '#e8e8e8',
-          200: '#d4d4d4',
-          300: '#b3b3b3',
-          400: '#8a8a8a',
-          500: '#5a5a5a',
-          600: '#1e1e1e',
-          700: '#1a1a1a',
-          800: '#141414',
-          900: '#0f0f0f',
-          950: '#0a0a0a',
-          DEFAULT: '#1e1e1e',
+          50:  'var(--blue-50)',
+          100: 'var(--blue-100)',
+          200: 'var(--blue-200)',
+          300: 'var(--blue-300)',
+          400: 'var(--blue-400)',
+          500: 'var(--blue-500)',
+          600: 'var(--blue-600)',
+          700: 'var(--blue-700)',
+          800: 'var(--blue-800)',
+          900: 'var(--blue-900)',
+          950: 'var(--blue-950)',
+          DEFAULT: 'var(--blue-600)',
         },
         // Matching secondary: a softer mid-gray companion to the primary.
         secondary: {
