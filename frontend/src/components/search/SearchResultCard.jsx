@@ -5,6 +5,7 @@ import Badge from '../common/Badge';
 import Button from '../common/Button';
 import { formatTimestamp, formatConfidence } from '../../utils/formatters';
 import { getObjectTypeStyle, getColorBg } from '../../utils/colors';
+import { isPersonType, isVehicleType } from '../../utils/objectClasses';
 import { detectionThumbnailUrl } from '../../utils/thumbnails';
 
 const HAIR_COLOR_BG = {
@@ -49,9 +50,9 @@ export default function SearchResultCard({ result, layout = 'grid' }) {
 
   const attrs     = result.attributes ?? {};
   const objType   = result.objectType ?? 'unknown';
-  const style     = getObjectTypeStyle(objType.charAt(0).toUpperCase() + objType.slice(1));
-  const isPerson  = objType === 'person';
-  const isVehicle = ['car', 'motorcycle', 'truck', 'bus', 'bicycle'].includes(objType);
+  const style     = getObjectTypeStyle(objType);
+  const isPerson  = isPersonType(objType);
+  const isVehicle = isVehicleType(objType);
 
   const videoId = result.video?._id ?? String(result.videoId ?? '');
   const thumbnailUrl = detectionThumbnailUrl(result.thumbnailPath);

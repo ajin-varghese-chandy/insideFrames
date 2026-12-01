@@ -66,6 +66,11 @@ const jobSchema = new mongoose.Schema(
         min: 0,
         max: 1,
       },
+      // COCO classes to detect. Omitted means "use the worker default".
+      objectClasses: {
+        type: [String],
+        default: undefined,
+      },
     },
     // Face search output: { queryThumbnailPath, threshold, people, appearances, … }
     results: {

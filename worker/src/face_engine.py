@@ -30,7 +30,7 @@ SFACE_URL = (
     "face_recognition_sface/face_recognition_sface_2021dec.onnx"
 )
 
-# Upscale crops smaller than this so small CCTV faces remain detectable.
+# Upscale crops smaller than this so small faces remain detectable.
 _MIN_SEARCH_SIDE = 240
 _MAX_UPSCALE = 4.0
 

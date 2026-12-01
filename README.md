@@ -1,6 +1,6 @@
-# insideFrames — CCTV Video Analysis System
+# insideFrames — Video Analysis System
 
-Analyze CCTV recordings with YOLO object detection, ByteTrack tracking, and visual search.
+Analyze any video with YOLO object detection, ByteTrack tracking, and visual search. Works for general footage — events, sports, home videos, film, wildlife, and security recordings alike.
 
 ## Architecture
 
@@ -91,7 +91,7 @@ cd backend && node src/scripts/migrateRefreshTokens.js
 ### Processing
 | Method | Path                          | Description               |
 |--------|-------------------------------|---------------------------|
-| POST   | /api/v1/videos/:id/process    | Queue processing job      |
+| POST   | /api/v1/videos/:id/process    | Queue job (`frameInterval`, `confidenceThreshold`, `objectClasses`) |
 | GET    | /api/v1/jobs                  | List jobs                 |
 | GET    | /api/v1/jobs/:id              | Get job status/progress   |
 | POST   | /api/v1/jobs/:id/cancel       | Cancel active job         |
@@ -106,6 +106,7 @@ cd backend && node src/scripts/migrateRefreshTokens.js
 | GET    | /api/v1/videos/:id/events/:trackId| Detections for one track (video-scoped — preferred) |
 | GET    | /api/v1/events/:id                | Legacy track lookup (own videos only; optional ?videoId=) |
 | POST   | /api/v1/search                    | Cross-video visual search      |
+| POST   | /api/v1/search/ai                 | Turn a plain-English request into search filters |
 | GET    | /api/v1/search/history            | Past searches                  |
 
 ### Incidents & Clips
@@ -132,7 +133,7 @@ Incident review states: `new → acknowledged → investigating → resolved | d
 | PATCH  | /api/v1/faces/people/:id          | Rename / update notes          |
 | POST   | /api/v1/faces/people/:id/photo     | Replace enrolment photo        |
 | DELETE | /api/v1/faces/people/:id          | Delete a person                |
-| POST   | /api/v1/faces/search              | Search footage by a photo      |
+| POST   | /api/v1/faces/search              | Search videos by a photo       |
 | GET    | /api/v1/faces/search/:jobId       | Poll a photo search job        |
 | GET    | /api/v1/faces/appearances         | Faces detected in videos       |
 | GET    | /api/v1/faces/stats               | Counters for the Faces page    |
@@ -171,6 +172,12 @@ MAX_FILE_SIZE=2147483648
 # Optional: request throttling (defaults shown)
 RATE_LIMIT_AUTH_MAX=50          # per 15 min, per IP
 RATE_LIMIT_API_MAX=1200         # per minute, per IP
+# AI (natural-language) search — Groq's OpenAI-compatible API (optional)
+GROQ_API_KEY=
+GROQ_MODEL=qwen/qwen3.8-27b
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+# GROQ_TIMEOUT_MS=20000
+# GROQ_REASONING_EFFORT=default
 NODE_ENV=development
 ```
 
@@ -214,7 +221,10 @@ FACE_SAMPLES_PER_TRACK=3
    benchmarked and is *not* faster at 720p (GPU→CPU transfer negates the gain);
    it only helps at 4K+. The big win is `FRAME_EXTRACT_KEYFRAMES_ONLY=1`
    when the video's keyframe interval matches the sampling interval.
-5. **Detection** — YOLOv8 identifies people, cars, motorcycles, trucks, buses, bicycles, animals.
+5. **Detection** — YOLOv8 identifies the object classes selected for the job.
+   The default profile covers people, vehicles and animals; the analysis dialog
+   can add any other COCO-80 group (sports gear, food, furniture, electronics,
+   street objects) so detection fits the content. See **Object classes** below.
 6. **Tracking** — ByteTrack assigns persistent `track_id` across frames, with
    one tracker per object class so an id never jumps between a person and a
    vehicle.
@@ -229,6 +239,26 @@ Existing videos keep the track ids saved by earlier runs; use **Reprocess** on a
 video's card or its detail page to apply the current tracking and grouping
 rules. The previous detections stay visible until the new run replaces them.
 
+## Object classes
+
+The worker detects the standard COCO-80 classes. Before processing or
+reprocessing a video, open the analysis dialog to pick the groups that matter:
+
+| Group | Examples |
+|-------|----------|
+| People | person |
+| Vehicles | car, motorcycle, truck, bus, bicycle, train, airplane, boat |
+| Animals | bird, cat, dog, horse, sheep, cow, elephant, bear, zebra, giraffe |
+| Sports & play | sports ball, frisbee, skis, skateboard, tennis racket |
+| Bags & accessories | backpack, umbrella, handbag, tie, suitcase |
+| Food & drink | pizza, cake, banana, cup, bottle, bowl |
+| Home & furniture | chair, couch, bed, tv, refrigerator |
+| Tech & personal | laptop, cell phone, keyboard, book |
+| Street & signs | traffic light, stop sign, bench |
+
+Selections are stored on the job as `settings.objectClasses`; omitting the field
+keeps the worker's default profile.
+
 ## Search filters
 
 | Filter          | Values                                              |
@@ -236,10 +266,34 @@ rules. The previous detections stay visible until the new run replaces them.
 | `videoIds`      | Array of video IDs                                  |
 | `dateRange`     | `{ start, end }` — recording date                   |
 | `timeRange`     | `{ start, end }` — HH:MM within day                 |
-| `objectType`    | person, car, motorcycle, truck, bus, bicycle, animal|
+| `objectType`    | any COCO-80 class (`person`, `dog`, `pizza`, …), or `vehicle` / `animal` |
 | `clothingColor` | red, orange, yellow, green, blue, purple, pink, white, gray, black, brown |
 | `minConfidence` | 0.0 – 1.0                                           |
-| `cameraLocation`| Text search against location field                  |
+| `cameraLocation`| Text search against the source name and location    |
+
+## AI search
+
+The Search page has a plain-language box above the filters. On submit the
+backend sends the request to an OpenAI-compatible chat-completions endpoint
+(Groq by default) and gets back a structured filter object:
+
+```
+"a person in a red shirt on the main stage yesterday"
+  → { objectType: "person", shirtColor: "red",
+      cameraLocation: "main stage",
+      dateRange: { start: "2026-11-30", end: "2026-11-30" } }
+```
+
+The filters are sanitised against a whitelist and against the caller's own
+videos and registered people, then the frontend runs the normal `POST /search`.
+This keeps pagination, search history and result rendering identical to a
+manually built search. Model output is never used as a raw database query.
+
+Set `GROQ_API_KEY` in `backend/.env` to enable it. Any OpenAI-compatible
+endpoint works: for xAI's Grok API set
+`GROQ_BASE_URL=https://api.x.ai/v1` and pick a Grok model in `GROQ_MODEL`.
+If no key is set, the endpoint returns `503` and the rest of the app works
+unchanged.
 
 ## Project structure
 

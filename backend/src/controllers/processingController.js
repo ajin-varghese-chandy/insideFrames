@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Job = require('../models/Job');
 const Video = require('../models/Video');
 const Detection = require('../models/Detection');
+const { normalizeObjectClasses } = require('../services/objectClasses');
 
 const ACTIVE_STATUSES = ['queued', 'processing'];
 
@@ -40,12 +41,12 @@ async function createJob(req, res, next) {
       });
     }
 
-    const { frameInterval, confidenceThreshold } = req.body || {};
+    const { frameInterval, confidenceThreshold, objectClasses } = req.body || {};
 
     // Reprocessing: reuse the settings of the last completed run unless the
     // caller explicitly passes new ones.
     let previousSettings = null;
-    if (frameInterval == null && confidenceThreshold == null) {
+    if (frameInterval == null && confidenceThreshold == null && objectClasses == null) {
       const previous = await Job.findOne({
         videoId: video._id,
         status: 'completed',
@@ -53,21 +54,27 @@ async function createJob(req, res, next) {
       previousSettings = previous?.settings ?? null;
     }
 
+    const classes = normalizeObjectClasses(objectClasses ?? previousSettings?.objectClasses);
+
+    const settings = {
+      frameInterval: clampNumber(
+        frameInterval ?? previousSettings?.frameInterval,
+        FRAME_INTERVAL_MIN, FRAME_INTERVAL_MAX, 2
+      ),
+      confidenceThreshold: clampNumber(
+        confidenceThreshold ?? previousSettings?.confidenceThreshold,
+        CONFIDENCE_MIN, CONFIDENCE_MAX, 0.25
+      ),
+    };
+    // An empty/missing selection means "use the worker default profile".
+    if (classes.length > 0) settings.objectClasses = classes;
+
     const job = await Job.create({
       kind: 'video',
       videoId: video._id,
       userId: req.user.id,
       status: 'queued',
-      settings: {
-        frameInterval: clampNumber(
-          frameInterval ?? previousSettings?.frameInterval,
-          FRAME_INTERVAL_MIN, FRAME_INTERVAL_MAX, 2
-        ),
-        confidenceThreshold: clampNumber(
-          confidenceThreshold ?? previousSettings?.confidenceThreshold,
-          CONFIDENCE_MIN, CONFIDENCE_MAX, 0.25
-        ),
-      },
+      settings,
     });
 
     // Update the video status to queued

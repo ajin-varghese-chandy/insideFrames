@@ -36,7 +36,7 @@ export const facesApi = {
   deletePerson: (id) =>
     apiClient.delete(`/faces/people/${id}`).then((r) => r.data.data),
 
-  // ── Search footage by photo ─────────────────────────────────────────────
+  // ── Search videos by photo ─────────────────────────────────────────────
   search: (formData) =>
     apiClient
       .post('/faces/search', formData, {

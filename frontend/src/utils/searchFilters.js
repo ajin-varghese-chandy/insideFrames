@@ -1,3 +1,5 @@
+import { formatObjectType } from './objectClasses';
+
 export const EMPTY_FILTERS = {
   video_ids: [],
   date: '',
@@ -48,7 +50,7 @@ export function payloadToFormFilters(query = {}) {
     date: (query.dateRange?.start ?? query.dateRange?.end)?.slice(0, 10) ?? '',
     time_start: query.timeRange?.start ?? '',
     time_end: query.timeRange?.end ?? '',
-    object_types: query.objectType ? [capitalize(query.objectType)] : [],
+    object_types: query.objectType ? [formatObjectType(query.objectType)] : [],
     person_id: query.personId ?? '',
     shirt_color: query.shirtColor || query.clothingColor || '',
     pant_color: query.pantColor ?? '',
@@ -77,7 +79,14 @@ export function describeSearchPayload(filters, peopleById = {}) {
     ['vehicleColor', 'Vehicle color', filters.vehicleColor],
   ];
 
-  if (filters.objectType) chips.push({ key: 'objectType', label: capitalize(filters.objectType) });
+  if (filters.objectType) {
+    const typeLabel = filters.objectType === 'vehicle'
+      ? 'Any vehicle'
+      : filters.objectType === 'animal'
+      ? 'Any animal'
+      : formatObjectType(filters.objectType);
+    chips.push({ key: 'objectType', label: typeLabel });
+  }
   if (filters.personId) {
     const personName = peopleById[filters.personId];
     chips.push({ key: 'personId', label: personName ? `Person: ${personName}` : 'Registered person' });

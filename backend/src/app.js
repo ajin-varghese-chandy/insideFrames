@@ -67,7 +67,7 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 // Thumbnails are served at /uploads/thumbnails/<jobId>/<filename>.
 // Videos are served via the /stream endpoint (range requests), not statically.
 //
-// These are private CCTV stills, so the mount requires a valid access token.
+// These are private video stills, so the mount requires a valid access token.
 // <img> tags cannot send an Authorization header, hence ?token= is accepted
 // by the auth middleware for media requests.
 app.use(

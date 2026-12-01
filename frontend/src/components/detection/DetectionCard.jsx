@@ -4,6 +4,7 @@ import Badge from '../common/Badge';
 import { formatTimestamp, formatConfidence } from '../../utils/formatters';
 import { detectionThumbnailUrl } from '../../utils/thumbnails';
 import { getObjectTypeStyle, getColorBg } from '../../utils/colors';
+import { isPersonType, isVehicleType } from '../../utils/objectClasses';
 
 const HAIR_COLOR_BG = {
   black:  'bg-gray-900',
@@ -59,8 +60,8 @@ export default function DetectionCard({ detection, onSeek }) {
   const objType   = detection.objectType ?? 'unknown';
   const style     = getObjectTypeStyle(objType);
   const attrs     = detection.attributes ?? {};
-  const isPerson  = objType === 'person';
-  const isVehicle = ['car', 'motorcycle', 'truck', 'bus', 'bicycle'].includes(objType);
+  const isPerson  = isPersonType(objType);
+  const isVehicle = isVehicleType(objType);
 
   const hasAttrs = isPerson
     ? PERSON_ATTRS.some(({ key }) => attrs[key] && attrs[key] !== 'unknown')

@@ -31,6 +31,7 @@ import { playbackApi } from '../api/playback';
 import { formatRelative, formatTimestamp, formatConfidence } from '../utils/formatters';
 import { detectionThumbnailUrl } from '../utils/thumbnails';
 import { getObjectTypeStyle } from '../utils/colors';
+import { isPersonType, isVehicleType } from '../utils/objectClasses';
 
 const TABS = [
   { id: 'incidents',  label: 'Incidents',  icon: Siren     },
@@ -658,7 +659,7 @@ export default function VideoDetailPage() {
         </aside>
       </div>
 
-      {/* Timeline — explore the footage right below the player */}
+      {/* Timeline — explore the video right below the player */}
       <section
         id="timeline"
         className="scroll-mt-24 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5"
@@ -725,7 +726,7 @@ export default function VideoDetailPage() {
                   title="No incidents detected"
                   description={
                     status === 'completed'
-                      ? 'No falls, accidents, or anomalies were detected in this footage.'
+                      ? 'No falls, collisions, or anomalies were detected in this video.'
                       : 'Process this video to detect incidents like falls and vehicle accidents.'
                   }
                 />
@@ -1036,8 +1037,8 @@ function DetectionGroup({ group, onSeek }) {
   const thumbUrl = detectionThumbnailUrl(group.bestThumb);
   const style    = getObjectTypeStyle(group.objectType);
   const attrs    = group.attributes ?? {};
-  const isPerson  = group.objectType === 'person';
-  const isVehicle = ['car', 'motorcycle', 'truck', 'bus', 'bicycle'].includes(group.objectType);
+  const isPerson  = isPersonType(group.objectType);
+  const isVehicle = isVehicleType(group.objectType);
 
   const duration = group.lastSeen - group.firstSeen;
 

@@ -62,7 +62,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader dashboard title="Dashboard" description="Upload footage and monitor video analysis.">
+      <PageHeader dashboard title="Dashboard" description="Upload videos and explore what happens in them.">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
@@ -129,7 +129,7 @@ export default function DashboardPage() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Filter by name, camera, location…"
+              placeholder="Filter by name, source, location…"
               aria-label="Filter videos"
               className="w-full rounded-lg border border-gray-200 bg-white py-1.5 pl-9 pr-3 text-sm text-gray-900 placeholder:text-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             />
@@ -164,7 +164,7 @@ export default function DashboardPage() {
           description={
             hasFilters
               ? 'Try clearing your search or choosing a different status filter.'
-              : 'Upload your first video to start analyzing footage with AI.'
+              : 'Upload your first video to start analyzing it with AI.'
           }
           action={
             hasFilters ? (

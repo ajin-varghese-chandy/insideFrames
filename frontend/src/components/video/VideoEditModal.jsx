@@ -63,21 +63,21 @@ export default function VideoEditModal({ isOpen, onClose, video }) {
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="e.g. Lobby, Gate A"
+              placeholder="e.g. Main stage, Kitchen"
               maxLength={200}
               className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
           <div>
             <label htmlFor="edit-video-camera" className="mb-1 block text-xs font-medium text-gray-700">
-              Camera name
+              Source name
             </label>
             <input
               id="edit-video-camera"
               type="text"
               value={cameraName}
               onChange={(e) => setCameraName(e.target.value)}
-              placeholder="e.g. CAM-01"
+              placeholder="e.g. Wide shot, Phone clip"
               maxLength={200}
               className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />

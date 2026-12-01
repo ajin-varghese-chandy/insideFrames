@@ -41,7 +41,7 @@ export default function Topbar({ onMobileMenuToggle, mobileOpen, menuButtonRef }
               className="hidden min-w-0 max-w-72 flex-1 items-center gap-2.5 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 hover:border-gray-300 hover:bg-gray-100 md:flex"
             >
               <Search size={16} aria-hidden="true" />
-              Search footage
+              Search videos
             </Link>
           )}
         </div>

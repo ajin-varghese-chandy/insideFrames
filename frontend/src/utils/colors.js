@@ -3,6 +3,8 @@
  * Used for color swatches in the search form and detection attribute display.
  */
 
+import { formatObjectType, isAnimalType, isPersonType, isVehicleType } from './objectClasses';
+
 export const COLOR_MAP = {
   red:    { bg: 'bg-red-500',    ring: 'ring-red-400',    label: 'Red',    hex: '#ef4444' },
   orange: { bg: 'bg-orange-500', ring: 'ring-orange-400', label: 'Orange', hex: '#f97316' },
@@ -56,8 +58,14 @@ export const OBJECT_TYPE_COLORS = {
 };
 
 export function getObjectTypeStyle(type) {
+  const key = String(type ?? '').trim().toLowerCase();
+  if (isPersonType(key)) return OBJECT_TYPE_COLORS.Person;
+  if (isAnimalType(key)) return OBJECT_TYPE_COLORS.Animal;
+  if (isVehicleType(key)) {
+    return OBJECT_TYPE_COLORS[formatObjectType(key)] ?? OBJECT_TYPE_COLORS.Car;
+  }
   return (
-    OBJECT_TYPE_COLORS[type] ?? {
+    OBJECT_TYPE_COLORS[formatObjectType(key)] ?? {
       bg: 'bg-gray-100',
       text: 'text-gray-700',
       border: 'border-gray-200',

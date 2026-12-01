@@ -3,7 +3,10 @@
 const mongoose = require('mongoose');
 const Detection = require('../models/Detection');
 const Video = require('../models/Video');
+const Person = require('../models/Person');
 const SearchHistory = require('../models/SearchHistory');
+const { AiSearchError, isConfigured, interpretQuery } = require('../services/aiSearchService');
+const { ANIMAL_CLASSES, VEHICLE_CLASSES } = require('../services/objectClasses');
 
 // ─── POST /api/v1/search ──────────────────────────────────────────────────────
 
@@ -73,9 +76,15 @@ async function search(req, res, next) {
     const detectionMatch = { videoId: { $in: matchingVideoIds } };
 
     if (objectType) {
-      detectionMatch.objectType = objectType === 'animal'
-        ? { $in: ['animal', 'dog', 'cat'] }
-        : objectType;
+      const type = String(objectType).trim().toLowerCase();
+      if (type === 'vehicle' || type === 'any vehicle') {
+        detectionMatch.objectType = { $in: VEHICLE_CLASSES };
+      } else if (type === 'animal' || type === 'any animal') {
+        // "animal" is the aggregate label older runs stored; keep it searchable.
+        detectionMatch.objectType = { $in: ['animal', ...ANIMAL_CLASSES] };
+      } else {
+        detectionMatch.objectType = type;
+      }
     }
 
     if (personId) {
@@ -206,6 +215,50 @@ async function saveHistory(userId, queryBody, resultCount) {
   }
 }
 
+// ─── POST /api/v1/search/ai ───────────────────────────────────────────────────
+// Translate a natural-language request into the filter body used by POST /search.
+// The client then runs the normal search so pagination, history and result
+// rendering stay identical to a manually built search.
+
+async function aiSearch(req, res, next) {
+  try {
+    const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+
+    if (!query) {
+      return res.status(400).json({ success: false, message: 'Describe what you are looking for.' });
+    }
+
+    if (!isConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: 'AI search is not configured. Set GROQ_API_KEY on the server.',
+      });
+    }
+
+    const [videos, people] = await Promise.all([
+      Video.find({ userId: req.user.id })
+        .select('_id originalName cameraName location recordingDate')
+        .sort({ recordingDate: -1, createdAt: -1 })
+        .limit(200)
+        .lean(),
+      Person.find({ userId: req.user.id, status: 'ready' })
+        .select('_id name')
+        .sort({ name: 1 })
+        .limit(200)
+        .lean(),
+    ]);
+
+    const result = await interpretQuery({ query, videos, people, now: new Date() });
+
+    return res.json({ success: true, data: result });
+  } catch (err) {
+    if (err instanceof AiSearchError) {
+      return res.status(err.statusCode || 502).json({ success: false, message: err.message });
+    }
+    next(err);
+  }
+}
+
 // ─── GET /api/v1/search/history ───────────────────────────────────────────────
 
 async function getSearchHistory(req, res, next) {
@@ -261,4 +314,4 @@ async function clearSearchHistory(req, res, next) {
   }
 }
 
-module.exports = { search, getSearchHistory, deleteSearchHistoryItem, clearSearchHistory };
+module.exports = { search, aiSearch, getSearchHistory, deleteSearchHistoryItem, clearSearchHistory };

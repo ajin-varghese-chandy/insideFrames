@@ -1,7 +1,7 @@
 """
 Frame extraction and video metadata via FFmpeg / ffprobe subprocesses.
 
-Performance notes (benchmarked on 720p25 CCTV, 2s sampling, 1228 frames):
+Performance notes (benchmarked on 720p25 video, 2s sampling, 1228 frames):
   baseline (q:v 2)            122.7s   106.6 MB
   q:v 4                       109.1s    70.1 MB   (-11%)
   scale 960 + q:v 5            93.0s    48.5 MB   (-24%)

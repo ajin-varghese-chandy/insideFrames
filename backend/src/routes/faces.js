@@ -30,7 +30,7 @@ router.patch('/people/:id', updatePerson);
 router.post('/people/:id/photo', uploadPersonPhoto, replacePersonPhoto);
 router.delete('/people/:id', deletePerson);
 
-// Search footage by photo
+// Search videos by photo
 router.post('/search', uploadSearchPhoto, searchByPhoto);
 router.get('/search/:jobId', getSearchJob);
 

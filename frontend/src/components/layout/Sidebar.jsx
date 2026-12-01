@@ -8,7 +8,7 @@ const navGroups = [
     { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/search', icon: Search, label: 'Search' },
     { to: '/faces', icon: ScanFace, label: 'Faces' },
-    { to: '/incidents', icon: Siren, label: 'Incident Review' },
+    { to: '/incidents', icon: Siren, label: 'Review queue' },
   ],
   [
     { to: '/clips', icon: Film, label: 'Saved Clips' },

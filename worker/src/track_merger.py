@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 # A fragment may start at most this many frame intervals after the previous
 # track ended (auto: 8 × the video's sampling interval, clamped).
-# Increased from 5 → 8 to handle longer occlusions in CCTV/traffic footage.
+# Increased from 5 → 8 to handle longer occlusions in wide/traffic footage.
 MAX_GAP_INTERVALS = 8.0
 MIN_MAX_GAP_SECONDS = 4.0
 MAX_MAX_GAP_SECONDS = 30.0

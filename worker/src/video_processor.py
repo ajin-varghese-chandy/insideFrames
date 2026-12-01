@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 _VEHICLE_CLASSES = {"car", "motorcycle", "truck", "bus", "bicycle"}
 
 BATCH_SIZE      = 1     # CPU: batching >1 adds overhead without speedup (no GPU parallelism)
-IMGSZ           = 640   # 640 required — 320 misses small objects in CCTV footage
+IMGSZ           = 640   # 640 required — 320 misses small objects in high-resolution footage
 PROGRESS_EVERY  = 3     # write progress to DB every N frames
 THUMB_WORKERS   = 4     # thread pool size for thumbnail + attribute work
 
@@ -148,7 +148,13 @@ def _run_pipeline(
 
     update_progress(job_id, 25, stage="Loading AI model", db=db)
     conf_threshold = float(settings.get("confidenceThreshold", Config.CONFIDENCE_THRESHOLD))
-    detector = ObjectDetector(Config.YOLO_MODEL_PATH, conf_threshold, imgsz=IMGSZ)
+    object_classes = settings.get("objectClasses") or None
+    detector = ObjectDetector(
+        Config.YOLO_MODEL_PATH,
+        conf_threshold,
+        imgsz=IMGSZ,
+        class_names=object_classes,
+    )
     detector._get_model()   # warm-up: load weights now, not on first batch
     update_progress(job_id, 30, stage="AI model ready", db=db)
 

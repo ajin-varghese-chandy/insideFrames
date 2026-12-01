@@ -195,18 +195,18 @@ export default function VideoUploadModal({ isOpen, onClose }) {
                   type="text"
                   value={form.location}
                   onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))}
-                  placeholder="e.g. Lobby, Gate A"
+                  placeholder="e.g. Main stage, Kitchen"
                   className="w-full bg-white text-gray-900 placeholder:text-gray-500 disabled:opacity-60 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   disabled={isUploading}
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Camera name</label>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Source name</label>
                 <input
                   type="text"
                   value={form.cameraName}
                   onChange={(e) => setForm((p) => ({ ...p, cameraName: e.target.value }))}
-                  placeholder="e.g. CAM-01"
+                  placeholder="e.g. Wide shot, Phone clip"
                   className="w-full bg-white text-gray-900 placeholder:text-gray-500 disabled:opacity-60 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   disabled={isUploading}
                 />

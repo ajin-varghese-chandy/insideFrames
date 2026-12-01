@@ -66,7 +66,7 @@ export default function SavedClipsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Saved Clips" description="Review, rename, and download saved excerpts from your footage.">
+      <PageHeader title="Saved Clips" description="Review, rename, and download saved excerpts from your videos.">
         <div className="relative w-full sm:w-64">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input

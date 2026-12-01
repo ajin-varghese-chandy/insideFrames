@@ -2,19 +2,8 @@ import React, { useState } from 'react';
 import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
 import Button from '../common/Button';
 import { COLOR_NAMES } from '../../utils/colors';
+import { OBJECT_TYPE_AGGREGATES, OBJECT_TYPE_GROUPS, isPersonType, isVehicleType } from '../../utils/objectClasses';
 import { EMPTY_FILTERS, buildSearchPayload } from '../../utils/searchFilters';
-
-const OBJECT_TYPES = [
-  { label: 'Any object', value: '' },
-  { label: 'Person', value: 'Person' },
-  { label: 'Car', value: 'Car' },
-  { label: 'Motorcycle', value: 'Motorcycle' },
-  { label: 'Truck', value: 'Truck' },
-  { label: 'Bus', value: 'Bus' },
-  { label: 'Bicycle', value: 'Bicycle' },
-  { label: 'Animal', value: 'Animal' },
-  { label: 'Other', value: 'Other' },
-];
 
 const PERSON_FILTERS = [
   { key: 'shirt_color', label: 'Shirt color', options: COLOR_NAMES },
@@ -24,7 +13,6 @@ const PERSON_FILTERS = [
   { key: 'skin_color', label: 'Skin tone', options: ['light', 'medium', 'olive', 'dark'] },
 ];
 
-const VEHICLE_TYPES = ['Car', 'Motorcycle', 'Truck', 'Bus', 'Bicycle'];
 const FIELD_CLASS = 'min-h-10 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500';
 const LABEL_CLASS = 'block space-y-1.5 text-sm font-medium text-gray-700';
 
@@ -122,8 +110,8 @@ export default function SearchForm({
 }) {
   const set = (key, value) => onChange({ ...filters, [key]: value });
   const objectType = filters.object_types[0] ?? '';
-  const showPersonFilters = !objectType || objectType === 'Person';
-  const showVehicleFilters = !objectType || VEHICLE_TYPES.includes(objectType);
+  const showPersonFilters = !objectType || isPersonType(objectType);
+  const showVehicleFilters = !objectType || isVehicleType(objectType);
   const advancedCount = Object.keys(EMPTY_FILTERS).filter((key) => {
     if (['object_types', 'video_ids', 'date', 'camera'].includes(key)) return false;
     return filters[key] !== EMPTY_FILTERS[key];
@@ -132,11 +120,11 @@ export default function SearchForm({
 
   const selectObjectType = (value) => {
     const next = { ...filters, object_types: value ? [value] : [] };
-    if (value && value !== 'Person') {
+    if (value && !isPersonType(value)) {
       PERSON_FILTERS.forEach(({ key }) => { next[key] = ''; });
       next.person_id = '';
     }
-    if (value && !VEHICLE_TYPES.includes(value)) next.vehicle_color = '';
+    if (value && !isVehicleType(value)) next.vehicle_color = '';
     onChange(next);
   };
 
@@ -150,15 +138,22 @@ export default function SearchForm({
   };
 
   return (
-    <form aria-label="Footage search" onSubmit={handleSubmit} className="scroll-mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    <form aria-label="Video search" onSubmit={handleSubmit} className="scroll-mt-4 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-end justify-between gap-4 p-4 sm:p-5">
 
         <div className="grid w-full items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <label className={LABEL_CLASS}>
             <span>Object type</span>
             <select ref={focusRef} value={objectType} onChange={(e) => selectObjectType(e.target.value)} className={FIELD_CLASS}>
-              {OBJECT_TYPES.map(({ label, value }) => (
+              {OBJECT_TYPE_AGGREGATES.map(({ label, value }) => (
                 <option key={label} value={value}>{label}</option>
+              ))}
+              {OBJECT_TYPE_GROUPS.map((group) => (
+                <optgroup key={group.id} label={group.label}>
+                  {group.options.map(({ label, value }) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>
@@ -179,12 +174,12 @@ export default function SearchForm({
                   <input type="date" value={filters.date} onChange={(e) => set('date', e.target.value)} className={FIELD_CLASS} />
                 </label>
                 <label className={LABEL_CLASS}>
-                  <span>Camera or location</span>
+                  <span>Source or location</span>
                   <input
                     type="search"
                     value={filters.camera}
                     onChange={(e) => set('camera', e.target.value)}
-                    placeholder="e.g. Front gate"
+                    placeholder="e.g. Scene 2, Main stage, Kitchen"
                     className={FIELD_CLASS}
                   />
                 </label>
@@ -193,7 +188,7 @@ export default function SearchForm({
 
         <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
           <Button type="submit" isLoading={isLoading} icon={Search} className="w-full sm:w-auto">
-            {isLoading ? 'Searching…' : 'Search footage'}
+            {isLoading ? 'Searching…' : 'Search videos'}
           </Button>
           <Button
             type="button"
@@ -290,7 +285,7 @@ export default function SearchForm({
       {advancedOpen && (
         <div className="flex justify-end border-t border-gray-200 bg-white px-4 py-3 sm:hidden">
           <Button type="submit" isLoading={isLoading} icon={Search} className="w-full">
-            {isLoading ? 'Searching…' : 'Search footage'}
+            {isLoading ? 'Searching…' : 'Search videos'}
           </Button>
         </div>
       )}

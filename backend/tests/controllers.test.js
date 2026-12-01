@@ -182,6 +182,43 @@ test('processingController.listJobs filters by videoId and returns counts', asyn
   assert.equal(res.body.data.counts.total, 3);
 });
 
+test('processingController.createJob keeps only valid COCO object classes', async (t) => {
+  const origVideoFindOne = Video.findOne;
+  const origJobFindOne = Job.findOne;
+  const origJobCreate = Job.create;
+  const origVideoUpdate = Video.findByIdAndUpdate;
+  t.after(() => {
+    Video.findOne = origVideoFindOne;
+    Job.findOne = origJobFindOne;
+    Job.create = origJobCreate;
+    Video.findByIdAndUpdate = origVideoUpdate;
+  });
+
+  const videoId = new mongoose.Types.ObjectId();
+  const userId = new mongoose.Types.ObjectId().toString();
+  Video.findOne = async () => ({ _id: videoId });
+  Job.findOne = async () => null;
+  Video.findByIdAndUpdate = async () => ({});
+
+  let createdDoc;
+  Job.create = async (doc) => {
+    createdDoc = doc;
+    return { _id: new mongoose.Types.ObjectId(), ...doc };
+  };
+
+  const req = {
+    params: { id: videoId.toString() },
+    user: { id: userId },
+    body: { frameInterval: 1.5, objectClasses: ['Person', 'dog', 'spaceship', 'person'] },
+  };
+  const res = mockRes();
+  await processingController.createJob(req, res, (e) => { throw e; });
+
+  assert.equal(res.statusCode, 201);
+  assert.equal(createdDoc.settings.frameInterval, 1.5);
+  assert.deepEqual(createdDoc.settings.objectClasses, ['person', 'dog']);
+});
+
 test('processingController.retryJob resets Person status for face_enroll jobs', async (t) => {
   const origFindOne = Job.findOne;
   const origCreate = Job.create;
@@ -253,8 +290,21 @@ test('searchController.search supports personId and animal legacy alias + histor
 
   assert.equal(res.statusCode, 200);
   const matchStage = capturedPipeline[0].$match;
-  assert.deepEqual(matchStage.objectType, { $in: ['animal', 'dog', 'cat'] });
+  assert.deepEqual(matchStage.objectType, {
+    $in: ['animal', 'bird', 'cat', 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe'],
+  });
   assert.equal(String(matchStage['face.personId']), personId);
+
+  const vehicleRes = mockRes();
+  await searchController.search(
+    { ...req, body: { objectType: 'vehicle' } },
+    vehicleRes,
+    (e) => { throw e; }
+  );
+  assert.equal(vehicleRes.statusCode, 200);
+  assert.deepEqual(capturedPipeline[0].$match.objectType, {
+    $in: ['car', 'motorcycle', 'truck', 'bus', 'bicycle', 'train', 'airplane', 'boat'],
+  });
 
   SearchHistory.findOneAndDelete = async () => null;
   const delRes = mockRes();

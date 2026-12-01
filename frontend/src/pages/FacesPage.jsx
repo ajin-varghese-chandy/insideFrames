@@ -292,7 +292,7 @@ function PersonCard({ person, onEdit, onDelete, onViewAppearances }) {
               type="button"
               onClick={onViewAppearances}
               className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50"
-              title="View appearances in footage"
+              title="View appearances in videos"
             >
               <Eye size={13} /> Sightings
             </button>
@@ -517,7 +517,7 @@ function SearchTab() {
           </div>
 
           <div className="flex-1">
-            <h3 className="text-sm font-semibold text-gray-900">Find this face in your footage</h3>
+            <h3 className="text-sm font-semibold text-gray-900">Find this face in your videos</h3>
             <p className="mt-1 text-sm text-gray-500">
               Upload a photo. Every face saved from processed videos is compared against it,
               and registered people are matched by name.
@@ -924,7 +924,7 @@ export default function FacesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Faces" description="Register people and review face matches in processed footage.">
+      <PageHeader title="Faces" description="Register people and review face matches in processed videos.">
         <Button icon={UserPlus} onClick={() => setRegisterOpen(true)}>
           Register person
         </Button>
@@ -934,7 +934,7 @@ export default function FacesPage() {
         <MetricCard icon={Users} label="Registered people" value={stats?.people} />
         <MetricCard icon={CheckCircle2} label="Ready to match" value={stats?.ready} iconClass="bg-green-50 text-green-700" />
         <MetricCard icon={Clock} label="Processing" value={stats?.pending} iconClass="bg-yellow-50 text-yellow-700" />
-        <MetricCard icon={Sparkles} label="Faces in footage" value={stats?.samples} />
+        <MetricCard icon={Sparkles} label="Faces in videos" value={stats?.samples} />
       </div>
 
       <div className="flex gap-1 overflow-x-auto rounded-lg border border-gray-200 bg-white p-1.5 shadow-sm">

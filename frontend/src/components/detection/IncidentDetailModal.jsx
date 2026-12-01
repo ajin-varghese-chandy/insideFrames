@@ -61,7 +61,7 @@ export default function IncidentDetailModal({
             <dd className="mt-0.5 font-medium text-gray-800">{video?.originalName ?? '—'}</dd>
           </div>
           <div>
-            <dt className="text-gray-400">Camera / location</dt>
+            <dt className="text-gray-400">Source / location</dt>
             <dd className="mt-0.5 font-medium text-gray-800">
               {[video?.cameraName, video?.location].filter(Boolean).join(' · ') || '—'}
             </dd>

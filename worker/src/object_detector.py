@@ -14,7 +14,30 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# COCO class names we care about, mapped to our objectType label
+# COCO-80 class names. The worker stores the class name it reports, so the
+# search UI can target anything the model knows: people, animals, vehicles,
+# food, furniture, sports gear and household objects.
+COCO_CLASS_NAMES = (
+    "person",
+    "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck", "boat",
+    "traffic light", "fire hydrant", "stop sign", "parking meter", "bench",
+    "bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra", "giraffe",
+    "backpack", "umbrella", "handbag", "tie", "suitcase",
+    "frisbee", "skis", "snowboard", "sports ball", "kite", "baseball bat",
+    "baseball glove", "skateboard", "surfboard", "tennis racket",
+    "bottle", "wine glass", "cup", "fork", "knife", "spoon", "bowl", "banana",
+    "apple", "sandwich", "orange", "broccoli", "carrot", "hot dog", "pizza",
+    "donut", "cake",
+    "chair", "couch", "potted plant", "bed", "dining table", "toilet", "tv",
+    "laptop", "mouse", "remote", "keyboard", "cell phone", "microwave", "oven",
+    "toaster", "sink", "refrigerator", "book", "clock", "vase",
+    "scissors", "teddy bear", "hair drier", "toothbrush",
+)
+
+COCO_CLASS_SET = set(COCO_CLASS_NAMES)
+
+# Default profile: exactly what older runs detected. Animals are stored under
+# the aggregate "animal" label here to keep older results compatible.
 SUPPORTED_CLASS_MAP: Dict[str, str] = {
     "person": "person",
     "car": "car",
@@ -30,6 +53,25 @@ SUPPORTED_CLASS_MAP: Dict[str, str] = {
     "cow": "animal",
     "bear": "animal",
 }
+
+
+def build_class_map(class_names: Optional[List[str]] = None) -> Dict[str, str]:
+    """
+    Build the raw-COCO-name → stored-label map for a job.
+
+    With no selection, keep the historical default (people, vehicles and
+    animals, with animals stored as "animal"). When the user picks classes,
+    store the specific class name so the library can be searched precisely.
+    """
+    if not class_names:
+        return dict(SUPPORTED_CLASS_MAP)
+
+    selected = {
+        name.strip().lower()
+        for name in class_names
+        if isinstance(name, str)
+    }
+    return {name: name for name in COCO_CLASS_NAMES if name in selected and name in COCO_CLASS_SET}
 
 
 @dataclass
@@ -49,10 +91,12 @@ class ObjectDetector:
     """
 
     def __init__(self, model_path: str, confidence_threshold: float = 0.4,
-                 imgsz: int = 320) -> None:
+                 imgsz: int = 320,
+                 class_names: Optional[List[str]] = None) -> None:
         self._model_path = model_path
         self._confidence_threshold = confidence_threshold
         self._imgsz = imgsz
+        self._class_map = build_class_map(class_names)
         self._model = None  # loaded lazily
 
     # ------------------------------------------------------------------
@@ -93,7 +137,7 @@ class ObjectDetector:
 
                 for cls_id, conf, box in zip(class_ids, confidences, xyxy):
                     raw_name   = names.get(int(cls_id), "")
-                    object_type = SUPPORTED_CLASS_MAP.get(raw_name)
+                    object_type = self._class_map.get(raw_name)
                     if object_type is None:
                         continue
                     x1, y1, x2, y2 = box

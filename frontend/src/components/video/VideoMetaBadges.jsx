@@ -15,7 +15,7 @@ export default function VideoMetaBadges({ video }) {
     { icon: HardDrive, label: 'Size',       value: formatBytes(video?.size) },
     { icon: Monitor,   label: 'Resolution', value: formatResolution(video) },
     { icon: MapPin,    label: 'Location',   value: video?.location },
-    { icon: Camera,    label: 'Camera',     value: video?.cameraName },
+    { icon: Camera,    label: 'Source',     value: video?.cameraName },
     { icon: Calendar,  label: 'Recorded',   value: formatDate(video?.recordingDate) },
   ];
 

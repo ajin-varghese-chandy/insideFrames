@@ -125,7 +125,7 @@ function IncidentQueueCard({ incident, onOpen, onTriage, pending, onMakeClip }) 
               {video?.originalName ?? 'Unknown video'}
             </p>
             <p className="mt-0.5 truncate text-[11px] text-gray-500">
-              {[video?.cameraName, video?.location].filter(Boolean).join(' · ') || 'No camera info'}
+              {[video?.cameraName, video?.location].filter(Boolean).join(' · ') || 'No source info'}
             </p>
           </div>
           <SeverityBadge severity={incident.severity} />
@@ -247,7 +247,7 @@ export default function IncidentsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Incident Review" description="Triage detected falls, accidents, and anomalies across your footage.">
+      <PageHeader title="Review queue" description="Review notable moments — falls, collisions, and anomalies — across your videos.">
         <div className="flex items-center gap-2 text-xs text-gray-500">
           {isFetching && !isLoading && <Spinner size="sm" color="blue" />}
           <span className="rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-600">

@@ -29,6 +29,12 @@ export function useSearch(limit) {
   return { ...query, filters, page, runSearch };
 }
 
+export function useAiSearch() {
+  return useMutation({
+    mutationFn: (query) => searchApi.aiSearch(query),
+  });
+}
+
 export function useSearchHistory() {
   return useQuery({
     queryKey: ['searchHistory'],

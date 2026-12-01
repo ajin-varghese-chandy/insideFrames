@@ -2,7 +2,8 @@
 
 const mongoose = require('mongoose');
 
-const OBJECT_TYPES = ['person', 'car', 'motorcycle', 'truck', 'bus', 'bicycle', 'animal', 'other'];
+// `objectType` stores the COCO class reported by the worker (person, car,
+// dog, pizza, …) or the aggregate `animal`/`other` labels from older runs.
 
 const detectionSchema = new mongoose.Schema(
   {
@@ -35,9 +36,9 @@ const detectionSchema = new mongoose.Schema(
     },
     objectType: {
       type: String,
-      enum: OBJECT_TYPES,
       required: true,
       index: true,
+      trim: true,
     },
     boundingBox: {
       x:      { type: Number, required: true },
