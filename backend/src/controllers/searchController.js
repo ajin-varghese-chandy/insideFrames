@@ -209,6 +209,10 @@ async function saveHistory(userId, queryBody, resultCount) {
         personId: queryBody.personId || null,
       },
       resultCount,
+      prompt: queryBody.prompt || null,
+      source: queryBody.source || 'manual',
+      summary: queryBody.summary || null,
+      unsupported: Array.isArray(queryBody.unsupported) ? queryBody.unsupported.slice(0, 5) : [],
     });
   } catch (e) {
     console.error('[search] Failed to save search history:', e.message);

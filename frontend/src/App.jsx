@@ -13,6 +13,7 @@ import RegisterPage from './pages/RegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import VideoDetailPage from './pages/VideoDetailPage';
 import SearchPage from './pages/SearchPage';
+import AiSearchPage from './pages/AiSearchPage';
 import JobsPage from './pages/JobsPage';
 import SavedClipsPage from './pages/SavedClipsPage';
 import IncidentsPage from './pages/IncidentsPage';
@@ -99,6 +100,7 @@ function AppRoutes() {
         <Route path="incidents" element={<IncidentsPage />} />
         <Route path="faces" element={<FacesPage />} />
         <Route path="search" element={<SearchPage />} />
+        <Route path="ai-search" element={<AiSearchPage />} />
         <Route path="jobs" element={<JobsPage />} />
         <Route path="clips" element={<SavedClipsPage />} />
       </Route>

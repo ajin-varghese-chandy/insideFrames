@@ -40,6 +40,11 @@ const searchHistorySchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    // Natural-language prompt that produced this search (AI search only).
+    prompt: { type: String, default: null },
+    source: { type: String, enum: ['manual', 'ai'], default: 'manual' },
+    summary: { type: String, default: null },
+    unsupported: { type: [String], default: [] },
   },
   { timestamps: true }
 );

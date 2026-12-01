@@ -1,12 +1,13 @@
 import React from 'react';
 import { NavLink, matchPath, useLocation } from 'react-router-dom';
 import { Sidebar as FlowbiteSidebar, SidebarItem, SidebarItemGroup, SidebarItems } from 'flowbite-react';
-import { Briefcase, ChevronLeft, ChevronRight, Film, LayoutDashboard, ScanFace, Search, Siren } from 'lucide-react';
+import { Bot, Briefcase, ChevronLeft, ChevronRight, Film, LayoutDashboard, ScanFace, Search, Siren } from 'lucide-react';
 
 const navGroups = [
   [
     { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/search', icon: Search, label: 'Search' },
+    { to: '/ai-search', icon: Bot, label: 'AI Search' },
     { to: '/faces', icon: ScanFace, label: 'Faces' },
     { to: '/incidents', icon: Siren, label: 'Review queue' },
   ],

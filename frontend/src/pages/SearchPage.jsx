@@ -4,14 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, ChevronDown, Clock, History, LayoutGrid, List, Search, Trash2, X } from 'lucide-react';
 import {
   useSearch,
-  useAiSearch,
   useSearchHistory,
   useSearchVideos,
   useDeleteSearchHistoryItem,
   useClearSearchHistory,
 } from '../hooks/useSearch';
 import { facesApi } from '../api/faces';
-import AiSearchBar from '../components/search/AiSearchBar';
 import SearchForm from '../components/search/SearchForm';
 import SearchResultCard from '../components/search/SearchResultCard';
 import Button from '../components/common/Button';
@@ -52,7 +50,6 @@ export default function SearchPage() {
   const [draft, setDraft] = useState(EMPTY_FILTERS);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [view, setView] = useState('grid');
-  const [aiNote, setAiNote] = useState(null);
   const firstFilterRef = useRef(null);
   const resultsRef = useRef(null);
 
@@ -69,7 +66,6 @@ export default function SearchPage() {
   );
 
   const { data: results, isFetching, isError, error, filters, page, runSearch, refetch } = useSearch(RESULTS_PER_PAGE);
-  const aiSearch = useAiSearch();
   const { data: history, isError: historyError, isPending: historyPending, refetch: retryHistory } = useSearchHistory();
   const deleteHistoryMutation = useDeleteSearchHistoryItem();
   const clearHistoryMutation = useClearSearchHistory();
@@ -91,21 +87,7 @@ export default function SearchPage() {
   };
 
   const handleSearch = (criteria) => {
-    setAiNote(null);
-    aiSearch.reset();
     applySearch(criteria);
-  };
-
-  const handleAiSearch = (prompt) => {
-    setAiNote(null);
-    aiSearch.mutate(prompt, {
-      onSuccess: ({ filters: aiFilters, summary, unsupported }) => {
-        const nextFilters = aiFilters ?? {};
-        setDraft(payloadToFormFilters(nextFilters));
-        applySearch(nextFilters);
-        setAiNote({ summary, unsupported: unsupported ?? [] });
-      },
-    });
   };
 
   const handlePageChange = (nextPage) => {
@@ -119,8 +101,6 @@ export default function SearchPage() {
     const baseForm = payloadToFormFilters(filters);
     const nextForm = { ...baseForm, ...patch };
     setDraft(nextForm);
-    setAiNote(null);
-    aiSearch.reset();
     runSearch(buildSearchPayload(nextForm), 1);
   };
 
@@ -134,13 +114,6 @@ export default function SearchPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Search videos" breadcrumb="Search" description="Find people, animals, vehicles, and everyday objects across your videos." />
-
-      <AiSearchBar
-        onSubmit={handleAiSearch}
-        isLoading={aiSearch.isPending}
-        error={aiSearch.error}
-        note={aiNote}
-      />
 
       <SearchForm
         library={library}
