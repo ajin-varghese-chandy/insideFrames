@@ -58,22 +58,6 @@ python main.py
 
 > YOLOv8n weights (`models/yolov8n.pt`) are downloaded automatically on first run via ultralytics.
 
-## Docker Compose (all services)
-
-```bash
-# Copy and configure env files first
-cp backend/.env.example backend/.env
-cp worker/.env.example  worker/.env
-
-docker compose up --build
-```
-
-| URL                        | Service        |
-|----------------------------|----------------|
-| http://localhost:3000      | Frontend       |
-| http://localhost:5000      | Backend API    |
-| http://localhost:5000/health | Health check |
-
 ## API overview
 
 ### Auth
@@ -274,6 +258,5 @@ videoAI/
 │   ├── src/           Pipeline modules
 │   ├── models/        YOLO weights (auto-downloaded)
 │   └── temp/          Per-job frame scratch space
-├── docker-compose.yml
 └── README.md
 ```
