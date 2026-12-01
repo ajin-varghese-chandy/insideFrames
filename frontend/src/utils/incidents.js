@@ -64,3 +64,43 @@ export function severityMeta(severity) {
 export function incidentTypeMeta(type) {
   return INCIDENT_TYPE_META[type] ?? INCIDENT_TYPE_META.other;
 }
+
+/**
+ * Suggested clip window around an incident.
+ *
+ * Uses the incident's own event window (timestamp .. endTime) and adds a
+ * consistent pre-roll / post-roll. Clamping to the source duration keeps the
+ * integration from requesting frames that do not exist — FFmpeg then cuts
+ * exactly the window shown in the Clip Studio.
+ */
+export const INCIDENT_CLIP_PRE_ROLL = 4;
+export const INCIDENT_CLIP_POST_ROLL = 5;
+export const INCIDENT_CLIP_MIN_SECONDS = 4;
+
+export function incidentClipWindow(incident, duration = 0) {
+  const timestamp = Math.max(0, Number(incident?.timestamp) || 0);
+  const rawEnd = Number(incident?.endTime);
+  const eventEnd = Number.isFinite(rawEnd) && rawEnd > timestamp
+    ? rawEnd
+    : timestamp + 2;
+  const sourceDuration = Math.max(0, Number(duration) || 0);
+
+  let start = Math.max(0, timestamp - INCIDENT_CLIP_PRE_ROLL);
+  let end = Math.max(
+    start + INCIDENT_CLIP_MIN_SECONDS,
+    eventEnd + INCIDENT_CLIP_POST_ROLL
+  );
+
+  if (sourceDuration > 0) {
+    start = Math.min(start, Math.max(0, sourceDuration - 1));
+    end = Math.min(Math.max(start + INCIDENT_CLIP_MIN_SECONDS, end), sourceDuration);
+  }
+  if (end <= start) {
+    end = start + INCIDENT_CLIP_MIN_SECONDS;
+  }
+
+  return {
+    start: Math.round(start * 100) / 100,
+    end: Math.round(end * 100) / 100,
+  };
+}

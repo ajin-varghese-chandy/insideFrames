@@ -64,6 +64,37 @@ class Config:
     # How many person crops per track to try when tagging faces in a video
     FACE_SAMPLES_PER_TRACK: int = int(os.getenv("FACE_SAMPLES_PER_TRACK", "3"))
 
+    # ── Incident detection ─────────────────────────────────────────────────
+    # Fall: bbox height/width above this means upright, below means lying.
+    FALL_UPRIGHT_RATIO: float = float(os.getenv("FALL_UPRIGHT_RATIO", "1.20"))
+    FALL_LYING_RATIO: float = float(os.getenv("FALL_LYING_RATIO", "0.95"))
+    # Minimum height drop / ratio drop between the upright baseline and the
+    # first lying sample for a transition to be considered.
+    FALL_MIN_HEIGHT_DROP: float = float(os.getenv("FALL_MIN_HEIGHT_DROP", "0.40"))
+    FALL_MIN_RATIO_DROP: float = float(os.getenv("FALL_MIN_RATIO_DROP", "0.45"))
+    # Upright samples required before the transition (prevents already-lying
+    # people from being reported) and lying samples required to confirm it.
+    FALL_MIN_UPRIGHT_SAMPLES: int = int(os.getenv("FALL_MIN_UPRIGHT_SAMPLES", "2"))
+    FALL_CONFIRM_SAMPLES: int = int(os.getenv("FALL_CONFIRM_SAMPLES", "2"))
+    # Ignore boxes smaller than this — orientation is unreliable at that size.
+    FALL_MIN_BBOX_HEIGHT: float = float(os.getenv("FALL_MIN_BBOX_HEIGHT", "40"))
+    # Incidents below this confidence are not reported.
+    FALL_MIN_CONFIDENCE: float = float(os.getenv("FALL_MIN_CONFIDENCE", "0.40"))
+    # Longest incident window reported for a fall (seconds).
+    FALL_MAX_WINDOW: float = float(os.getenv("FALL_MAX_WINDOW", "15"))
+
+    # Accident: overlap needed between two vehicle tracks, minimum speed
+    # leading into the overlap (bbox diagonals / second), and how much a
+    # vehicle must slow for the overlap to count as a collision.
+    ACCIDENT_MIN_IOU: float = float(os.getenv("ACCIDENT_MIN_IOU", "0.15"))
+    ACCIDENT_MIN_CONTAINMENT: float = float(os.getenv("ACCIDENT_MIN_CONTAINMENT", "0.35"))
+    ACCIDENT_MIN_PRE_SPEED: float = float(os.getenv("ACCIDENT_MIN_PRE_SPEED", "0.10"))
+    ACCIDENT_STOP_RATIO: float = float(os.getenv("ACCIDENT_STOP_RATIO", "0.65"))
+    ACCIDENT_STOP_SPEED: float = float(os.getenv("ACCIDENT_STOP_SPEED", "0.05"))
+    # Seconds of aftermath included in the incident window after impact.
+    ACCIDENT_AFTERMATH: float = float(os.getenv("ACCIDENT_AFTERMATH", "5"))
+    ACCIDENT_MIN_CONFIDENCE: float = float(os.getenv("ACCIDENT_MIN_CONFIDENCE", "0.40"))
+
     # Derived: database name is the path component of the URI
     @classmethod
     def db_name(cls) -> str:

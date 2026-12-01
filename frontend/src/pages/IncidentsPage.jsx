@@ -19,6 +19,7 @@ import { detectionThumbnailUrl } from '../utils/thumbnails';
 import { formatRelative, formatTimestamp } from '../utils/formatters';
 import {
   reviewStatusMeta, severityMeta, incidentTypeMeta,
+  incidentClipWindow,
   SEVERITY_OPTIONS, INCIDENT_TYPE_OPTIONS, SORT_OPTIONS,
 } from '../utils/incidents';
 
@@ -224,6 +225,11 @@ export default function IncidentsPage() {
     ? incidents.find((i) => i._id === detail._id) ?? detail
     : null;
 
+  // Incident-aware clip window, clamped to the source video.
+  const clipWindow = clipTarget
+    ? incidentClipWindow(clipTarget, clipTarget?.videoId?.duration ?? 0)
+    : null;
+
   const changeFilter = (setter) => (value) => {
     setter(value);
     setPage(1);
@@ -416,8 +422,8 @@ export default function IncidentsPage() {
         onClose={() => setClipTarget(null)}
         videoId={clipTarget?.videoId?._id ?? clipTarget?.videoId}
         incident={clipTarget}
-        initialStartTime={clipTarget ? Math.max(0, clipTarget.timestamp - 5) : undefined}
-        initialEndTime={clipTarget ? (clipTarget.endTime ?? clipTarget.timestamp + 15) + 5 : undefined}
+        initialStartTime={clipWindow?.start}
+        initialEndTime={clipWindow?.end}
         duration={clipTarget?.videoId?.duration ?? 0}
       />
     </div>

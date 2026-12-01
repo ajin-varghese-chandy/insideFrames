@@ -232,8 +232,12 @@ FACE_SAMPLES_PER_TRACK=3
    (fragmented or concurrent ids) are merged under one canonical `trackId`, so
    each object appears as a single event. See `worker/src/track_merger.py`.
 8. **Attributes** — Dominant clothing/vehicle color estimated from HSV crop.
-9. **Save** — Bulk insert detections + thumbnails into MongoDB.
-10. **Complete** — Job and video statuses updated to `completed`.
+9. **Incident detection** — Falls (upright → horizontal transition with
+   upright history and confirmation) and vehicle collisions (overlap + speed
+   loss, with duplicate vehicles rejected). Incident windows carry onset/end
+   timestamps so clips stay aligned to the event.
+10. **Save** — Bulk insert detections + incidents + thumbnails into MongoDB.
+11. **Complete** — Job and video statuses updated to `completed`.
 
 Existing videos keep the track ids saved by earlier runs; use **Reprocess** on a
 video's card or its detail page to apply the current tracking and grouping

@@ -8,7 +8,7 @@ const Video    = require('../models/Video');
 const User     = require('../models/User');
 const Incident = require('../models/Incident');
 const Clip     = require('../models/Clip');
-const { createClip, createClipThumbnail } = require('../services/clipService');
+const { createClip, createClipThumbnail, normalizeClipWindow } = require('../services/clipService');
 
 const REVIEW_STATUSES = Incident.REVIEW_STATUSES || ['new', 'acknowledged', 'investigating', 'resolved', 'dismissed'];
 const SEVERITIES = Incident.SEVERITIES || ['low', 'medium', 'high', 'critical'];
@@ -298,12 +298,23 @@ async function streamClip(req, res, next) {
       return res.status(400).json({ success: false, message: 'startTime and endTime required; endTime must exceed startTime' });
     }
 
-    const clipPath = await createClip(video.filePath, video._id, startTime, endTime);
+    // Clamp to the source duration and round to the exact window FFmpeg cuts,
+    // so the player and the download always show the same frames.
+    let window;
+    try {
+      window = normalizeClipWindow(startTime, endTime, video.duration);
+    } catch (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+
+    const clipPath = await createClip(
+      video.filePath, video._id, window.start, window.end, video.duration
+    );
 
     // sendFile handles Range requests, so the <video> element can scrub the clip.
     if (req.query.download === '1') {
       res.setHeader('Content-Disposition',
-        `attachment; filename="clip_${video._id}_${Math.floor(startTime)}s.mp4"`);
+        `attachment; filename="clip_${video._id}_${Math.floor(window.start)}s.mp4"`);
     }
     return res.sendFile(path.resolve(clipPath));
   } catch (err) { next(err); }
@@ -327,10 +338,31 @@ async function saveClip(req, res, next) {
       return res.status(400).json({ success: false, message: 'Valid startTime and endTime required' });
     }
 
-    let finalStart = s;
-    let finalEnd   = e;
+    // Clamp the requested window to the source video before cutting/storing.
+    let window;
+    try {
+      window = normalizeClipWindow(s, e, video.duration);
+    } catch (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    const finalStart = window.start;
+    const finalEnd   = window.end;
 
-    const clipPath = await createClip(video.filePath, video._id, finalStart, finalEnd);
+    // An incident-linked clip must belong to the same video, otherwise the
+    // saved clip points at an unrelated event.
+    if (incidentId) {
+      const incident = await Incident.findOne({
+        _id: incidentId,
+        videoId: video._id,
+      }).select('_id').lean();
+      if (!incident) {
+        return res.status(400).json({ success: false, message: 'Incident does not belong to this video' });
+      }
+    }
+
+    const clipPath = await createClip(
+      video.filePath, video._id, finalStart, finalEnd, video.duration
+    );
 
     // Create the Clip doc first so we have an _id for the thumbnail name,
     // then attach the generated thumbnail.
@@ -345,7 +377,9 @@ async function saveClip(req, res, next) {
       fileSize: fs.statSync(clipPath).size,
     });
 
-    const thumbPath = await createClipThumbnail(clipPath, clip._id);
+    const thumbPath = await createClipThumbnail(
+      clipPath, clip._id, Math.max(0, finalEnd - finalStart)
+    );
     if (thumbPath) {
       clip.thumbnailPath = thumbPath;
       await clip.save();

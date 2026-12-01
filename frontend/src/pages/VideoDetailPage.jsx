@@ -32,6 +32,7 @@ import { formatRelative, formatTimestamp, formatConfidence } from '../utils/form
 import { detectionThumbnailUrl } from '../utils/thumbnails';
 import { getObjectTypeStyle } from '../utils/colors';
 import { isPersonType, isVehicleType } from '../utils/objectClasses';
+import { incidentClipWindow } from '../utils/incidents';
 
 const TABS = [
   { id: 'incidents',  label: 'Incidents',  icon: Siren     },
@@ -809,11 +810,17 @@ export default function VideoDetailPage() {
                             updateIncidentMutation.isPending &&
                             updateIncidentMutation.variables?.id === inc._id
                           }
-                          onMakeClip={(incident) => setClipTarget({
-                            incident,
-                            startTime: Math.max(0, incident.timestamp - 5),
-                            endTime: (incident.endTime ?? incident.timestamp + 15) + 5,
-                          })}
+                          onMakeClip={(incident) => {
+                            const window = incidentClipWindow(
+                              incident,
+                              video?.duration || playerDuration || 0
+                            );
+                            setClipTarget({
+                              incident,
+                              startTime: window.start,
+                              endTime: window.end,
+                            });
+                          }}
                         />
                       ))}
                     </div>
