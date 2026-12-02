@@ -21,8 +21,10 @@ from pymongo.database import Database
 
 from .attribute_analyzer import analyze_person, analyze_vehicle
 from .config import Config
+from .event_detector import detect_events
 from .face_tasks import analyse_video_faces, match_and_save_video_faces
 from .frame_extractor import extract_frames, extract_metadata, extract_single_frame
+from .job_runner import cancel_check, update_progress
 from .object_detector import Detection, ObjectDetector
 from .object_tracker import ByteTrackWrapper
 from .result_saver import (
@@ -89,8 +91,6 @@ def _run_pipeline(
     settings:   Dict[str, Any],
     db:         Database,
 ) -> None:
-    from .job_runner import cancel_check, update_progress
-
     # ── Stage 1: Metadata (0 → 5%) ───────────────────────────────────────
     update_progress(job_id, 0, stage="Extracting metadata", db=db)
     logger.info("[%s] Extracting metadata …", job_id)
@@ -155,7 +155,7 @@ def _run_pipeline(
         imgsz=IMGSZ,
         class_names=object_classes,
     )
-    detector._get_model()   # warm-up: load weights now, not on first batch
+    detector.warmup()   # load weights now, not on first batch
     update_progress(job_id, 30, stage="AI model ready", db=db)
 
     # ── Stage 5: Detection + tracking (30 → 88%) ─────────────────────────
@@ -292,7 +292,6 @@ def _run_pipeline(
     update_progress(job_id, 88, stage="Detecting incidents", db=db)
     incidents: list = []
     try:
-        from .event_detector import detect_events
         incidents = detect_events(
             all_detections, thumbs_dir, db, job_id, video_id, persist=False,
         )
@@ -332,7 +331,7 @@ def _run_pipeline(
     purge_previous_results(db, video_id, job_id)
     bulk_save_detections(db, all_detections)
 
-    # Face samples and per-track tags need the detections to exist first.
+    # Face samples and per-track face matches need the detections to exist first.
     if face_hits and user_id:
         try:
             match_and_save_video_faces(db, user_id, video_id, job_id, face_hits)
@@ -347,8 +346,6 @@ def _run_pipeline(
 
 
 def _finish(job_id: str, video_id: str, db: Database) -> None:
-    from .job_runner import update_progress
-
     # A cancel request can land between the last cancellation check and here.
     # Never let a cancelled job be reported as completed.
     job = db.jobs.find_one({"_id": ObjectId(job_id)}, {"status": 1})

@@ -121,7 +121,7 @@ def _match_enrolled_person_to_samples(
 ) -> int:
     """
     Match a newly enrolled person against already-extracted face samples for
-    the same user, updating FaceSample and Detection tags without needing to
+    the same user, updating FaceSample and Detection face matches without needing to
     re-run face extraction on every video.
     """
     person = db.people.find_one({"_id": person_id}, {"userId": 1, "name": 1})
@@ -546,7 +546,7 @@ def extract_faces_from_video(job: Dict[str, Any], db: Database) -> int:
     person crops, and save/match face samples. Does not re-run YOLO or touch
     detections, incidents, or clips.
     """
-    from .job_runner import update_progress
+    from .job_runner import update_progress, cancel_check
 
     job_id = str(job["_id"])
     video_id = str(job["videoId"])
@@ -561,7 +561,6 @@ def extract_faces_from_video(job: Dict[str, Any], db: Database) -> int:
     update_progress(job_id, 15, stage=f"Analysing {len(detections)} detections", db=db)
 
     def cancel():
-        from .job_runner import cancel_check
         return cancel_check(job_id, db)
 
     hits = analyse_video_faces(detections, job_id, cancel_check=cancel)
@@ -589,7 +588,7 @@ def extract_faces_from_video(job: Dict[str, Any], db: Database) -> int:
         update_progress(job_id, 60, stage="Cancelled", status="cancelled", db=db)
         raise ValueError("Cancelled")
 
-    # Clear stale face tags before applying the fresh matches.
+    # Clear stale face matches before applying the fresh ones.
     db.detections.update_many({"videoId": ObjectId(video_id)}, {"$unset": {"face": ""}})
     matched = match_and_save_video_faces(db, user_id, video_id, job_id, hits)
 

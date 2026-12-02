@@ -110,6 +110,10 @@ class ObjectDetector:
         """
         return self.detect_batch([frame_path])[0]
 
+    def warmup(self) -> None:
+        """Load the model weights immediately (avoid cold-start on first batch)."""
+        self._get_model()
+
     def detect_batch(self, frame_paths: List[str]) -> List[List[Detection]]:
         """
         Run inference on a batch of frame paths in one YOLO forward pass.

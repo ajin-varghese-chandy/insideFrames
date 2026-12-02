@@ -141,8 +141,6 @@ def update_video_status(
     """
     Update the processingStatus (and optional metadata fields) of a video document.
     """
-    from bson import ObjectId
-
     update: Dict[str, Any] = {"processingStatus": status}
     if metadata:
         update.update(metadata)

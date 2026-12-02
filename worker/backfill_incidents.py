@@ -73,5 +73,5 @@ def run():
     get_client().close()
 
 
-run()
-
+if __name__ == "__main__":
+    run()
