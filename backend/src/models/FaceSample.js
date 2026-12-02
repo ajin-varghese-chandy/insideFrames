@@ -74,7 +74,6 @@ const faceSampleSchema = new mongoose.Schema(
       enum: ['video', 'search'],
       default: 'video',
     },
-    tags: { type: [String], default: [], index: true },
   },
   { timestamps: true }
 );

@@ -78,7 +78,6 @@ const detectionSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
-    tags: { type: [String], default: [], index: true },
   },
   { timestamps: true }
 );

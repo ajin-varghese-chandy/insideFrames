@@ -30,7 +30,6 @@ async function search(req, res, next) {
       minConfidence,
       cameraLocation,
       personId,
-      tags,
     } = req.body;
 
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -64,23 +63,7 @@ async function search(req, res, next) {
 
     const matchingVideos = await Video.find(videoFilter).select('_id').lean();
 
-    let filteredMatchingVideos = matchingVideos;
-    const normalizedTags = Array.isArray(tags)
-      ? tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean)
-      : typeof tags === 'string'
-      ? tags.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean)
-      : [];
-    if (normalizedTags.length > 0) {
-      const taggedVideos = await Video.find({ userId: req.user.id, tags: { $in: normalizedTags } }).select('_id').lean();
-      const taggedDetectionVideoIds = await Detection.distinct('videoId', { tags: { $in: normalizedTags } });
-      const allowed = new Set([
-        ...taggedVideos.map((v) => String(v._id)),
-        ...taggedDetectionVideoIds.map((id) => String(id)),
-      ]);
-      filteredMatchingVideos = matchingVideos.filter((v) => allowed.has(String(v._id)));
-    }
-
-    const matchingVideoIds = filteredMatchingVideos.map((v) => v._id);
+    const matchingVideoIds = matchingVideos.map((v) => v._id);
 
     if (matchingVideoIds.length === 0) {
       if (page === 1) await saveHistory(req.user.id, req.body, 0);

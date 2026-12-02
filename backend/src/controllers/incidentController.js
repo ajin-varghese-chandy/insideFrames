@@ -428,14 +428,6 @@ async function listClips(req, res, next) {
 
 // ─── PATCH /api/v1/clips/:id ────────────────────────────────────────────────
 
-function normalizeTags(input) {
-  if (!Array.isArray(input)) {
-    if (typeof input === 'string') input = input.split(',');
-    else return [];
-  }
-  return [...new Set(input.map((t) => String(t).trim().toLowerCase()).filter(Boolean))].slice(0, 50);
-}
-
 async function updateClip(req, res, next) {
   try {
     const updates = {};
@@ -446,11 +438,8 @@ async function updateClip(req, res, next) {
       }
       updates.title = title.slice(0, 200);
     }
-    if (req.body?.tags !== undefined) {
-      updates.tags = normalizeTags(req.body.tags);
-    }
     if (Object.keys(updates).length === 0) {
-      return res.status(400).json({ success: false, message: 'title or tags is required' });
+      return res.status(400).json({ success: false, message: 'title is required' });
     }
 
     const clip = await Clip.findOneAndUpdate(

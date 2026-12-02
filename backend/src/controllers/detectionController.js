@@ -4,14 +4,6 @@ const mongoose = require('mongoose');
 const Detection = require('../models/Detection');
 const Video = require('../models/Video');
 
-function normalizeTags(input) {
-  if (!Array.isArray(input)) {
-    if (typeof input === 'string') input = input.split(',');
-    else return [];
-  }
-  return [...new Set(input.map((t) => String(t).trim().toLowerCase()).filter(Boolean))].slice(0, 50);
-}
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function parsePagination(query) {
@@ -180,45 +172,4 @@ async function getEvent(req, res, next) {
   }
 }
 
-async function updateDetectionTags(req, res, next) {
-  try {
-    const ids = Array.isArray(req.body?.ids)
-      ? req.body.ids
-      : req.params?.id
-      ? [req.params.id]
-      : [];
-    const validIds = ids.filter((id) => mongoose.isValidObjectId(id));
-    if (validIds.length === 0) {
-      return res.status(400).json({ success: false, message: 'No valid detection ids provided' });
-    }
-
-    const tags = normalizeTags(req.body?.tags ?? []);
-    const mode = req.body?.mode || 'replace';
-
-    const ownedVideos = await Video.find({ userId: req.user.id }).select('_id').lean();
-    const ownedVideoIds = ownedVideos.map((v) => v._id);
-    if (ownedVideoIds.length === 0) {
-      return res.status(404).json({ success: false, message: 'No videos found' });
-    }
-
-    const filter = {
-      _id: { $in: validIds.map((id) => new mongoose.Types.ObjectId(id)) },
-      videoId: { $in: ownedVideoIds },
-    };
-
-    if (mode === 'add') {
-      await Detection.updateMany(filter, { $addToSet: { tags: { $each: tags } } });
-    } else if (mode === 'remove') {
-      await Detection.updateMany(filter, { $pull: { tags: { $in: tags } } });
-    } else {
-      await Detection.updateMany(filter, { $set: { tags } });
-    }
-
-    const updated = await Detection.find(filter).select('_id tags').lean();
-    return res.json({ success: true, data: { updated } });
-  } catch (err) {
-    next(err);
-  }
-}
-
-module.exports = { getDetections, getEvents, getEvent, updateDetectionTags };
+module.exports = { getDetections, getEvents, getEvent };
