@@ -28,6 +28,7 @@ const clipSchema = new mongoose.Schema(
     thumbnailPath: { type: String, default: null },        // clip frame thumbnail
     fileSize:  { type: Number, default: 0 },
     createdAtLabel: { type: String, default: '' },
+    tags: { type: [String], default: [], index: true },
   },
   { timestamps: true }
 );

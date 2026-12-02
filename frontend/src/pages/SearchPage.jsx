@@ -44,6 +44,7 @@ const CHIP_TO_FORM_RESET = {
   vehicleColor: { vehicle_color: '' },
   cameraLocation: { camera: '' },
   minConfidence: { min_confidence: 0 },
+  tags: { tags: '' },
 };
 
 export default function SearchPage() {

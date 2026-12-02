@@ -5,6 +5,14 @@ const path = require('path');
 const mongoose = require('mongoose');
 
 const Person = require('../models/Person');
+
+function normalizeTags(input) {
+  if (!Array.isArray(input)) {
+    if (typeof input === 'string') input = input.split(',');
+    else return [];
+  }
+  return [...new Set(input.map((t) => String(t).trim().toLowerCase()).filter(Boolean))].slice(0, 50);
+}
 const FaceSample = require('../models/FaceSample');
 const Job = require('../models/Job');
 const Detection = require('../models/Detection');
@@ -250,6 +258,9 @@ async function updatePerson(req, res, next) {
     }
     if (req.body.notes !== undefined) {
       updates.notes = String(req.body.notes).trim();
+    }
+    if (req.body.tags !== undefined) {
+      updates.tags = normalizeTags(req.body.tags);
     }
 
     const person = await Person.findOneAndUpdate(
@@ -498,6 +509,41 @@ async function getStats(req, res, next) {
   }
 }
 
+async function updateFaceSampleTags(req, res, next) {
+  try {
+    const ids = Array.isArray(req.body?.ids)
+      ? req.body.ids
+      : req.params?.id
+      ? [req.params.id]
+      : [];
+    const validIds = ids.filter((id) => mongoose.isValidObjectId(id));
+    if (validIds.length === 0) {
+      return res.status(400).json({ success: false, message: 'No valid face sample ids provided' });
+    }
+
+    const tags = normalizeTags(req.body?.tags ?? []);
+    const mode = req.body?.mode || 'replace';
+
+    const filter = {
+      _id: { $in: validIds.map((id) => new mongoose.Types.ObjectId(id)) },
+      userId: new mongoose.Types.ObjectId(req.user.id),
+    };
+
+    if (mode === 'add') {
+      await FaceSample.updateMany(filter, { $addToSet: { tags: { $each: tags } } });
+    } else if (mode === 'remove') {
+      await FaceSample.updateMany(filter, { $pull: { tags: { $in: tags } } });
+    } else {
+      await FaceSample.updateMany(filter, { $set: { tags } });
+    }
+
+    const updated = await FaceSample.find(filter).select('_id tags').lean();
+    return res.json({ success: true, data: { updated } });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createPerson,
   createPersonFromSample,
@@ -510,5 +556,6 @@ module.exports = {
   getSearchJob,
   listAppearances,
   getStats,
+  updateFaceSampleTags,
   FACE_ROOT, // exported for tests / diagnostics
 };

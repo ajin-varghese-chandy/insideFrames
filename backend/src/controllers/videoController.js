@@ -4,6 +4,14 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 const Video = require('../models/Video');
+
+function normalizeTags(input) {
+  if (!Array.isArray(input)) {
+    if (typeof input === 'string') input = input.split(',');
+    else return [];
+  }
+  return [...new Set(input.map((t) => String(t).trim().toLowerCase()).filter(Boolean))].slice(0, 50);
+}
 const Job = require('../models/Job');
 const Detection = require('../models/Detection');
 const Incident = require('../models/Incident');
@@ -128,7 +136,7 @@ async function listVideos(req, res, next) {
 async function updateVideo(req, res, next) {
   try {
     const updates = {};
-    const { name, originalName, location, cameraName, recordingDate } = req.body || {};
+    const { name, originalName, location, cameraName, recordingDate, tags } = req.body || {};
 
     const nextName = name !== undefined ? name : originalName;
     if (nextName !== undefined) {
@@ -155,6 +163,10 @@ async function updateVideo(req, res, next) {
         }
         updates.recordingDate = parsed;
       }
+    }
+
+    if (tags !== undefined) {
+      updates.tags = normalizeTags(tags);
     }
 
     const video = await Video.findOneAndUpdate(

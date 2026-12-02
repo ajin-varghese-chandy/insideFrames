@@ -12,6 +12,7 @@ import Button from '../components/common/Button';
 import Spinner from '../components/common/Spinner';
 import EmptyState from '../components/common/EmptyState';
 import Modal from '../components/common/Modal';
+import TagEditor from '../components/common/TagEditor';
 import Pagination from '../components/common/Pagination';
 import MetricCard from '../components/common/MetricCard';
 import PageHeader from '../components/layout/PageHeader';
@@ -80,6 +81,7 @@ function PersonFormModal({ isOpen, onClose, person, sample, onSaved }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState('');
   const [notes, setNotes] = useState('');
+  const [tags, setTags] = useState([]);
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
@@ -91,6 +93,7 @@ function PersonFormModal({ isOpen, onClose, person, sample, onSaved }) {
     if (!isOpen) return;
     setName(person?.name || '');
     setNotes(person?.notes || '');
+    setTags(person?.tags || []);
     setFile(null);
     setPreview(null);
     setError(null);
@@ -118,7 +121,7 @@ function PersonFormModal({ isOpen, onClose, person, sample, onSaved }) {
           // Replacing the photo also re-runs enrolment.
           return facesApi.replacePhoto(person._id, form);
         }
-        return facesApi.updatePerson(person._id, { name: name.trim(), notes: notes.trim() });
+        return facesApi.updatePerson(person._id, { name: name.trim(), notes: notes.trim(), tags });
       }
       if (isFromSample) {
         return facesApi.createPersonFromSample(sample._id, { name: name.trim(), notes: notes.trim() });
@@ -224,6 +227,11 @@ function PersonFormModal({ isOpen, onClose, person, sample, onSaved }) {
               )}
             </div>
           </div>
+        </div>
+
+        <div>
+          <p className="mb-1 text-sm font-medium text-gray-700">Tags</p>
+          <TagEditor tags={tags} onChange={setTags} />
         </div>
 
         {error && (

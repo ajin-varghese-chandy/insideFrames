@@ -15,6 +15,7 @@ export const EMPTY_FILTERS = {
   vehicle_color: '',
   min_confidence: 0.3,
   camera: '',
+  tags: '',
 };
 
 const capitalize = (value) => value.charAt(0).toUpperCase() + value.slice(1);
@@ -40,6 +41,11 @@ export function buildSearchPayload(filters) {
   if (filters.vehicle_color) payload.vehicleColor = filters.vehicle_color;
   if (filters.min_confidence > 0) payload.minConfidence = filters.min_confidence;
   if (camera) payload.cameraLocation = camera;
+  const tags = filters.tags
+    .split(',')
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  if (tags.length) payload.tags = tags;
 
   return payload;
 }
@@ -60,6 +66,7 @@ export function payloadToFormFilters(query = {}) {
     vehicle_color: query.vehicleColor ?? '',
     min_confidence: query.minConfidence ?? 0,
     camera: query.cameraLocation ?? '',
+    tags: Array.isArray(query.tags) ? query.tags.join(', ') : (query.tags ?? ''),
   };
 }
 
@@ -107,6 +114,10 @@ export function describeSearchPayload(filters, peopleById = {}) {
     if (value) chips.push({ key, label: `${label} ${capitalize(value)}` });
   }
   if (filters.cameraLocation) chips.push({ key: 'cameraLocation', label: filters.cameraLocation });
+  if (filters.tags) {
+    const tagList = Array.isArray(filters.tags) ? filters.tags : String(filters.tags).split(',').map((t) => t.trim()).filter(Boolean);
+    tagList.forEach((tag) => chips.push({ key: 'tags', label: `Tag ${tag}` }));
+  }
   if (filters.minConfidence > 0) {
     chips.push({ key: 'minConfidence', label: `${Math.round(filters.minConfidence * 100)}%+ confidence` });
   }

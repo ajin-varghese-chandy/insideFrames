@@ -15,6 +15,7 @@ const {
   getSearchJob,
   listAppearances,
   getStats,
+  updateFaceSampleTags,
 } = require('../controllers/faceController');
 
 const router = Router();
@@ -36,6 +37,13 @@ router.get('/search/:jobId', getSearchJob);
 
 // Faces found in processed videos
 router.get('/appearances', listAppearances);
+
+// Tag face samples (single or bulk)
+router.patch('/samples/tags', updateFaceSampleTags);
+router.patch('/samples/:id/tags', (req, res, next) => {
+  req.body = { ...(req.body || {}), ids: [req.params.id] };
+  return updateFaceSampleTags(req, res, next);
+});
 
 // Counters for the Faces page header
 router.get('/stats', getStats);

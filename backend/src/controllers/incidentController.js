@@ -428,16 +428,34 @@ async function listClips(req, res, next) {
 
 // ─── PATCH /api/v1/clips/:id ────────────────────────────────────────────────
 
+function normalizeTags(input) {
+  if (!Array.isArray(input)) {
+    if (typeof input === 'string') input = input.split(',');
+    else return [];
+  }
+  return [...new Set(input.map((t) => String(t).trim().toLowerCase()).filter(Boolean))].slice(0, 50);
+}
+
 async function updateClip(req, res, next) {
   try {
-    const title = String(req.body?.title || '').trim();
-    if (!title) {
-      return res.status(400).json({ success: false, message: 'Clip title is required' });
+    const updates = {};
+    if (req.body?.title !== undefined) {
+      const title = String(req.body.title || '').trim();
+      if (!title) {
+        return res.status(400).json({ success: false, message: 'Clip title is required' });
+      }
+      updates.title = title.slice(0, 200);
+    }
+    if (req.body?.tags !== undefined) {
+      updates.tags = normalizeTags(req.body.tags);
+    }
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ success: false, message: 'title or tags is required' });
     }
 
     const clip = await Clip.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
-      { $set: { title: title.slice(0, 200) } },
+      { $set: updates },
       { new: true }
     )
       .populate('videoId', 'originalName location cameraName')

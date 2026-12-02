@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, Clock, Camera, MapPin, Target, User, Car, ScanFace } from 'lucide-react';
+import { ExternalLink, Clock, Camera, MapPin, Target, User, Car, ScanFace, Tag } from 'lucide-react';
 import Badge from '../common/Badge';
 import Button from '../common/Button';
+import { detectionsApi } from '../../api/detections';
 import { formatTimestamp, formatConfidence } from '../../utils/formatters';
 import { getObjectTypeStyle, getColorBg } from '../../utils/colors';
 import { isPersonType, isVehicleType } from '../../utils/objectClasses';
@@ -59,6 +60,18 @@ export default function SearchResultCard({ result, layout = 'grid' }) {
 
   const handleJump = () => {
     navigate(`/videos/${videoId}?t=${result.timestamp ?? 0}`);
+  };
+
+  const handleTag = async () => {
+    const current = (result.tags || []).join(', ');
+    const input = window.prompt('Tags for this detection (comma separated):', current);
+    if (input === null) return;
+    const tags = input.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean);
+    try {
+      await detectionsApi.tagDetection(result._id, tags);
+    } catch (err) {
+      window.alert(err?.response?.data?.message || 'Could not update tags');
+    }
   };
 
   const badgeVariant =
@@ -156,16 +169,27 @@ export default function SearchResultCard({ result, layout = 'grid' }) {
         </div>
       )}
 
-      <Button
-        size="sm"
-        variant="primary"
-        icon={ExternalLink}
-        iconPosition="right"
-        onClick={handleJump}
-        className="mt-auto w-full"
-      >
-        Open at {formatTimestamp(result.timestamp)}
-      </Button>
+      <div className="mt-auto flex gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={Tag}
+          onClick={handleTag}
+          className="flex-1"
+        >
+          Tag
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          icon={ExternalLink}
+          iconPosition="right"
+          onClick={handleJump}
+          className="flex-1"
+        >
+          Open
+        </Button>
+      </div>
     </div>
   );
 

@@ -13,6 +13,7 @@ import Button from '../components/common/Button';
 import Badge, { StatusBadge } from '../components/common/Badge';
 import Spinner from '../components/common/Spinner';
 import VideoMetaBadges from '../components/video/VideoMetaBadges';
+import TagEditor from '../components/common/TagEditor';
 import ProcessingStatus from '../components/video/ProcessingStatus';
 import IncidentCard from '../components/detection/IncidentCard';
 import IncidentDetailModal from '../components/detection/IncidentDetailModal';
@@ -152,6 +153,14 @@ export default function VideoDetailPage() {
 
   const queryClient = useQueryClient();
   const [faceJobId, setFaceJobId] = useState(null);
+
+  const tagMutation = useMutation({
+    mutationFn: (tags) => videosApi.updateVideo(id, { tags }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['video', id] });
+      queryClient.invalidateQueries({ queryKey: ['videos'] });
+    },
+  });
 
   const extractFacesMutation = useMutation({
     mutationFn: (id) => videosApi.extractFaces(id),
@@ -586,6 +595,16 @@ export default function VideoDetailPage() {
               </button>
             </div>
             <VideoMetaBadges video={video} />
+          </div>
+
+          <div className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+            <h3 className="mb-3 text-sm font-semibold text-gray-900">Tags</h3>
+            <TagEditor
+              tags={video.tags || []}
+              onChange={(tags) => tagMutation.mutate(tags)}
+              disabled={tagMutation.isPending}
+            />
+            {tagMutation.isPending && <p className="mt-2 text-xs text-gray-500">Saving tags…</p>}
           </div>
 
           <div className="space-y-4 rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
