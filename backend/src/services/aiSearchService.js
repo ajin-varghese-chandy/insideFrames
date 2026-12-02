@@ -447,7 +447,15 @@ async function interpretQuery({ query, videos = [], people = [], now = new Date(
     const content = payload?.choices?.[0]?.message?.content;
     const result = parseAiResponse(content, context);
 
-    return { ...result, model: cfg.model };
+    const usage = payload?.usage
+      ? {
+          prompt_tokens: payload.usage.prompt_tokens ?? payload.usage.input_tokens ?? null,
+          completion_tokens: payload.usage.completion_tokens ?? payload.usage.output_tokens ?? null,
+          total_tokens: payload.usage.total_tokens ?? null,
+        }
+      : null;
+
+    return { ...result, model: cfg.model, usage };
   } catch (err) {
     if (err instanceof AiSearchError) throw err;
     if (err?.name === 'AbortError') {

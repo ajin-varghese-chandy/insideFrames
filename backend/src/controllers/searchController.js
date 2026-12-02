@@ -231,6 +231,13 @@ async function saveHistory(userId, queryBody, resultCount) {
       source: queryBody.source || 'manual',
       summary: queryBody.summary || null,
       unsupported: Array.isArray(queryBody.unsupported) ? queryBody.unsupported.slice(0, 5) : [],
+      tokenUsage: queryBody.tokenUsage
+        ? {
+            promptTokens: Number(queryBody.tokenUsage.prompt_tokens ?? queryBody.tokenUsage.promptTokens) || null,
+            completionTokens: Number(queryBody.tokenUsage.completion_tokens ?? queryBody.tokenUsage.completionTokens) || null,
+            totalTokens: Number(queryBody.tokenUsage.total_tokens ?? queryBody.tokenUsage.totalTokens) || null,
+          }
+        : undefined,
     });
   } catch (e) {
     console.error('[search] Failed to save search history:', e.message);

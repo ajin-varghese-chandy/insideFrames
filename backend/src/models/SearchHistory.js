@@ -45,6 +45,11 @@ const searchHistorySchema = new mongoose.Schema(
     source: { type: String, enum: ['manual', 'ai'], default: 'manual' },
     summary: { type: String, default: null },
     unsupported: { type: [String], default: [] },
+    tokenUsage: {
+      promptTokens: { type: Number, default: null },
+      completionTokens: { type: Number, default: null },
+      totalTokens: { type: Number, default: null },
+    },
   },
   { timestamps: true }
 );
