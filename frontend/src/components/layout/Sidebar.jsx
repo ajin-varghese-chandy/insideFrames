@@ -5,7 +5,7 @@ import { Bot, Briefcase, ChevronLeft, ChevronRight, Film, LayoutDashboard, ScanF
 
 const navGroups = [
   [
-    { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
+    { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/search', icon: Search, label: 'Search' },
     { to: '/ai-search', icon: Bot, label: 'AI Search' },
     { to: '/faces', icon: ScanFace, label: 'Faces' },
@@ -40,10 +40,10 @@ export default function Sidebar({ collapsed = false, onToggle, onNavigate }) {
               <SidebarItem
                 key={to}
                 as={NavLink}
-                end={to === '/'}
+                end={to === '/dashboard'}
                 to={to}
                 icon={icon}
-                active={Boolean(matchPath(to, pathname) || (to === '/' && matchPath('/videos/:id', pathname)))}
+                active={Boolean(matchPath(to, pathname) || (to === '/dashboard' && matchPath('/dashboard/videos/:id', pathname)))}
                 onClick={onNavigate}
               >
                 {label}

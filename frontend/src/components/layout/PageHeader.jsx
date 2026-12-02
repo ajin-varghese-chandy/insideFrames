@@ -9,7 +9,7 @@ export default function PageHeader({ title, description, children, dashboard = f
       {!dashboard && (
         <Breadcrumb aria-label="Breadcrumb">
           <BreadcrumbItem>
-            <Link to="/" className="flex items-center gap-2 rounded text-gray-700 hover:text-blue-700">
+            <Link to="/dashboard" className="flex items-center gap-2 rounded text-gray-700 hover:text-blue-700">
               <Home size={15} aria-hidden="true" />
               Dashboard
             </Link>

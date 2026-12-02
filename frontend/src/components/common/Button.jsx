@@ -11,7 +11,7 @@ const buttonTheme = {
     lg: 'gap-2 px-5 py-3 text-base',
   },
   color: {
-    primary: 'bg-blue-700 text-white hover:bg-blue-800 focus-visible:ring-blue-200',
+    primary: 'bg-blue-600 text-white hover:bg-blue-700 focus-visible:ring-blue-200',
     secondary: 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 focus-visible:ring-gray-200',
     danger: 'bg-red-700 text-white hover:bg-red-800 focus-visible:ring-red-200',
     ghost: 'bg-transparent text-gray-600 hover:bg-gray-100 focus-visible:ring-gray-200',
