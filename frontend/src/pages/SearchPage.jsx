@@ -44,7 +44,6 @@ const CHIP_TO_FORM_RESET = {
   vehicleColor: { vehicle_color: '' },
   cameraLocation: { camera: '' },
   minConfidence: { min_confidence: 0 },
-  tags: { tags: '' },
 };
 
 export default function SearchPage() {
@@ -310,7 +309,7 @@ export default function SearchPage() {
             description={library.total === 0
               ? 'Upload and process a video to search its detections.'
               : 'Choose an object type above, then select Search videos.'}
-            action={library.total === 0 && <Link to="/" className="text-sm font-medium text-blue-700 hover:underline">Go to video library</Link>}
+            action={library.total === 0 && <Link to="/dashboard" className="text-sm font-medium text-blue-700 hover:underline">Go to video library</Link>}
           />
         )}
 

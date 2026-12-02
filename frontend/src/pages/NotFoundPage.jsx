@@ -25,7 +25,7 @@ export default function NotFoundPage() {
           </Button>
           <Button
             icon={Home}
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/dashboard')}
           >
             Dashboard
           </Button>

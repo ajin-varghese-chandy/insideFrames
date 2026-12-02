@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Film, Play, Download, Trash2, AlertCircle, Clock, MapPin, Pencil, Search, ExternalLink, Tag } from 'lucide-react';
-import TagEditor from '../components/common/TagEditor';
+import { Film, Play, Download, Trash2, AlertCircle, Clock, MapPin, Pencil, Search, ExternalLink } from 'lucide-react';
 import Button from '../components/common/Button';
 import Spinner from '../components/common/Spinner';
 import EmptyState from '../components/common/EmptyState';
@@ -18,8 +17,6 @@ export default function SavedClipsPage() {
   const [playing, setPlaying] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const [renameTitle, setRenameTitle] = useState('');
-  const [tagging, setTagging] = useState(null);
-  const [tagDraft, setTagDraft] = useState([]);
   const [brokenThumbs, setBrokenThumbs] = useState({});
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -53,16 +50,7 @@ export default function SavedClipsPage() {
     },
   });
 
-  const tagMutation = useMutation({
-    mutationFn: ({ id, tags }) => clipsApi.updateClip(id, { tags }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clips'] });
-      setTagging(null);
-    },
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (id) => clipsApi.deleteClip(id),
+  const deleteMutation = useMutation({    mutationFn: (id) => clipsApi.deleteClip(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['clips'] }),
   });
 
@@ -183,25 +171,7 @@ export default function SavedClipsPage() {
                     >
                       <Pencil size={12} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { setTagging(clip); setTagDraft(clip.tags || []); }}
-                      className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                      title="Tag clip"
-                      aria-label="Tag clip"
-                    >
-                      <Tag size={12} />
-                    </button>
                   </div>
-                  {clip.tags?.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {clip.tags.map((t) => (
-                        <span key={t} className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  )}
 
                   {clip.videoId?._id ? (
                     <Link
@@ -340,26 +310,6 @@ export default function SavedClipsPage() {
             </Button>
           </div>
         </form>
-      </Modal>
-
-      <Modal open={Boolean(tagging)} title="Tag clip" onClose={() => setTagging(null)}>
-        <div className="space-y-4">
-          <TagEditor tags={tagDraft} onChange={setTagDraft} />
-          {tagMutation.isError && (
-            <p className="text-sm text-red-700">
-              {tagMutation.error?.response?.data?.message ?? 'Could not update tags'}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setTagging(null)}>Cancel</Button>
-            <Button
-              isLoading={tagMutation.isPending}
-              onClick={() => tagging && tagMutation.mutate({ id: tagging._id, tags: tagDraft })}
-            >
-              Save tags
-            </Button>
-          </div>
-        </div>
       </Modal>
     </div>
   );

@@ -84,7 +84,7 @@ function JobTarget({ job }) {
   if (kind === 'face_enroll') {
     return (
       <Link
-        to="/faces"
+        to="/dashboard/faces"
         className="block max-w-xs truncate text-sm font-medium text-gray-900 hover:text-blue-600"
       >
         {job.personId?.name ? `Person: ${job.personId.name}` : 'Face enrolment'}
@@ -94,7 +94,7 @@ function JobTarget({ job }) {
   if (kind === 'face_search') {
     return (
       <Link
-        to="/faces"
+        to="/dashboard/faces"
         className="block max-w-xs truncate text-sm font-medium text-gray-900 hover:text-blue-600"
       >
         Photo face search
