@@ -279,18 +279,6 @@ export default function SearchForm({
                 </fieldset>
               )}
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <label className={LABEL_CLASS}>
-                <span>Tags</span>
-                <input
-                  type="text"
-                  value={filters.tags}
-                  onChange={(e) => set('tags', e.target.value)}
-                  placeholder="e.g. incident, red-car"
-                  className={FIELD_CLASS}
-                />
-              </label>
-            </div>
           </div>
         )}
       </div>
