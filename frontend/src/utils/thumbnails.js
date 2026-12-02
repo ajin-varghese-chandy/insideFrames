@@ -1,3 +1,4 @@
+import { API_URL } from './apiConfig';
 /**
  * Build a URL to serve a detection or video thumbnail.
  *
@@ -10,7 +11,7 @@
  *   http://127.0.0.1:5000/uploads/thumbnails/<jobId>/<filename>.jpg
  */
 
-const BASE = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
+const BASE = API_URL;
 
 /**
  * /uploads is token-protected, and <img> tags cannot send an Authorization

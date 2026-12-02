@@ -1,6 +1,7 @@
+import { API_URL } from '../utils/apiConfig';
 import apiClient from './axios';
 
-const BASE = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
+const BASE = API_URL;
 const API = `${BASE}/api/v1`;
 
 /**

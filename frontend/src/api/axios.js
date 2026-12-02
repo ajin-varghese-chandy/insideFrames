@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { API_URL } from '../utils/apiConfig';
 
-const BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+const BASE_URL = API_URL;
 
 const apiClient = axios.create({
   baseURL: `${BASE_URL}/api/v1`,

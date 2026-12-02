@@ -1,4 +1,5 @@
-const BASE = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000';
+import { API_URL } from '../utils/apiConfig';
+const BASE = API_URL;
 const API = `${BASE}/api/v1`;
 
 /**
