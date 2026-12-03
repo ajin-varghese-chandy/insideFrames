@@ -57,12 +57,6 @@ export function useTranscriptSearch(limit = 25) {
   return { ...result, query: term, filters, page, runSearch };
 }
 
-export function useAiSearch() {
-  return useMutation({
-    mutationFn: (query) => searchApi.aiSearch(query),
-  });
-}
-
 export function useSearchHistory() {
   return useQuery({
     queryKey: ['searchHistory'],

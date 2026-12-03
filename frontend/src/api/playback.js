@@ -13,10 +13,4 @@ function mediaToken() {
 export const playbackApi = {
   streamUrl: (videoId) =>
     `${API}/videos/${videoId}/stream?token=${mediaToken()}`,
-
-  clipUrl: (videoId, startTime, endTime) =>
-    `${API}/videos/${videoId}/clip?startTime=${startTime}&endTime=${endTime}&token=${mediaToken()}`,
-
-  seekUrl: (videoId, seconds) =>
-    `${API}/videos/${videoId}/stream?t=${seconds}&token=${mediaToken()}`,
 };

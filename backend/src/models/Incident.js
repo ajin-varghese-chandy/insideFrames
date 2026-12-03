@@ -80,6 +80,5 @@ incidentSchema.index({ reviewStatus: 1, createdAt: -1 });
 incidentSchema.index({ videoId: 1, reviewStatus: 1 });
 
 module.exports = mongoose.model('Incident', incidentSchema);
-module.exports.INCIDENT_TYPES = INCIDENT_TYPES;
 module.exports.REVIEW_STATUSES = REVIEW_STATUSES;
 module.exports.SEVERITIES = SEVERITIES;

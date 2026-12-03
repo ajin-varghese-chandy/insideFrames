@@ -63,5 +63,3 @@ export function faceImageUrl(facePath) {
   const filename = p.split('/').pop();
   return withMediaToken(`${BASE}/uploads/faces/${filename}`);
 }
-
-export const personThumbnailUrl = faceImageUrl;

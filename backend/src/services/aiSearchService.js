@@ -546,8 +546,6 @@ async function interpretQuery({ query, videos = [], people = [], transcripts = [
 
 module.exports = {
   AiSearchError,
-  MAX_QUERY_LENGTH,
-  MAX_TRANSCRIPT_QUERY_LENGTH,
   isConfigured,
   interpretQuery,
   buildMessages,

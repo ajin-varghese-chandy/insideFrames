@@ -43,13 +43,6 @@ const ANIMAL_CLASSES = [
   'bird', 'cat', 'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe',
 ];
 
-// The classes the worker detected before class selection existed. Kept as the
-// default so reprocessing an older video produces familiar results.
-const DEFAULT_OBJECT_CLASSES = [
-  'person', 'car', 'motorcycle', 'truck', 'bus', 'bicycle',
-  'bird', 'cat', 'dog', 'horse', 'sheep', 'cow', 'bear',
-];
-
 const COCO_CLASS_SET = new Set(COCO_CLASSES);
 
 /**
@@ -72,9 +65,7 @@ function normalizeObjectClasses(value) {
 
 module.exports = {
   COCO_CLASSES,
-  COCO_CLASS_SET,
   VEHICLE_CLASSES,
   ANIMAL_CLASSES,
-  DEFAULT_OBJECT_CLASSES,
   normalizeObjectClasses,
 };

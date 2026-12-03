@@ -10,8 +10,6 @@ const FaceSample = require('../models/FaceSample');
 const Job = require('../models/Job');
 const Detection = require('../models/Detection');
 
-const FACE_ROOT = path.join(__dirname, '..', '..', 'uploads', 'faces');
-
 function safeUnlink(filePath) {
   if (!filePath) return;
   try {
@@ -511,5 +509,4 @@ module.exports = {
   getSearchJob,
   listAppearances,
   getStats,
-  FACE_ROOT, // exported for tests / diagnostics
 };

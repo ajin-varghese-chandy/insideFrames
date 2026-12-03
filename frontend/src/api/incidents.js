@@ -16,9 +16,6 @@ export const incidentsApi = {
   getIncidents: (videoId) =>
     apiClient.get(`/videos/${videoId}/incidents`).then((r) => r.data.data),
 
-  getIncident: (id) =>
-    apiClient.get(`/incidents/${id}`).then((r) => r.data.data),
-
   /**
    * Cross-video review queue.
    * Params: status (new|acknowledged|investigating|resolved|dismissed|open|all),

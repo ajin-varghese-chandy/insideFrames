@@ -30,20 +30,6 @@ export function getColorBg(colorName) {
 }
 
 /**
- * Get a human-readable label for a color name.
- */
-export function getColorLabel(colorName) {
-  return COLOR_MAP[colorName?.toLowerCase()]?.label ?? colorName ?? 'Unknown';
-}
-
-/**
- * Get a hex value for a color name (for inline styles when needed).
- */
-export function getColorHex(colorName) {
-  return COLOR_MAP[colorName?.toLowerCase()]?.hex ?? '#9ca3af';
-}
-
-/**
  * Map object detection types to badge color classes.
  */
 export const OBJECT_TYPE_COLORS = {

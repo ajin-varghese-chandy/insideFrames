@@ -61,7 +61,4 @@ function createImageUpload(subdir) {
 module.exports = {
   uploadPersonPhoto: createImageUpload(path.join('people', 'src')),
   uploadSearchPhoto: createImageUpload(path.join('queries', 'src')),
-  ALLOWED_MIME_TYPES,
-  ALLOWED_EXTENSIONS,
-  MAX_BYTES,
 };

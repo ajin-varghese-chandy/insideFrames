@@ -8,9 +8,6 @@ export const facesApi = {
   listPeople: (params = {}) =>
     apiClient.get('/faces/people', { params }).then((r) => r.data.data),
 
-  getPerson: (id) =>
-    apiClient.get(`/faces/people/${id}`).then((r) => r.data.data),
-
   createPerson: (formData) =>
     apiClient
       .post('/faces/people', formData, {

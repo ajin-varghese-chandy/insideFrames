@@ -33,17 +33,6 @@
   }
 }
 
-@layer utilities {
-  .animate-processing {
-    animation: processingPulse 2s ease-in-out infinite;
-  }
-}
-
-@keyframes processingPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
 /* ===== Landing page animations ===== */
 
 @keyframes floaty {
