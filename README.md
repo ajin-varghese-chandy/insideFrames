@@ -27,6 +27,23 @@ Analyze any video with YOLO object detection, ByteTrack tracking, and visual sea
 
 ## Quick start (local dev)
 
+### One command (Windows)
+Double-click `start-all.bat` (or run it from a terminal). It runs all three
+services in a single console with a live status table — no extra windows.
+Select a row with `↑/↓` (or `1`-`3`), then:
+
+| Key | Action |
+|-----|--------|
+| `S` | Stop the selected service |
+| `R` | Restart the selected service |
+| `A` | Restart all three |
+| `L` | Open the selected service's logs (scroll, `Esc` back) |
+| `O` | Open the frontend in the browser |
+| `Q` | Quit and stop everything |
+
+The table shows each service's status, port, PID, uptime, last log line and
+MongoDB connectivity.
+
 ### Prerequisites
 - Node.js ≥ 18
 - Python ≥ 3.10
@@ -279,19 +296,34 @@ keeps the worker's default profile.
 
 The Search page has a plain-language box above the filters. On submit the
 backend sends the request to an OpenAI-compatible chat-completions endpoint
-(Groq by default) and gets back a structured filter object:
+(Groq by default) and gets back a structured filter object, an optional
+transcript term, and the index to search:
 
 ```
 "a person in a red shirt on the main stage yesterday"
-  → { objectType: "person", shirtColor: "red",
-      cameraLocation: "main stage",
-      dateRange: { start: "2026-11-30", end: "2026-11-30" } }
+  → { filters: { objectType: "person", shirtColor: "red",
+                 cameraLocation: "main stage",
+                 dateRange: { start: "2026-11-30", end: "2026-11-30" } },
+      transcriptQuery: "",
+      searchMode: "visual" }
+
+"who talked about the delivery?"
+  → { filters: {},
+      transcriptQuery: "delivery",
+      searchMode: "transcript" }
 ```
 
-The filters are sanitised against a whitelist and against the caller's own
-videos and registered people, then the frontend runs the normal `POST /search`.
-This keeps pagination, search history and result rendering identical to a
-manually built search. Model output is never used as a raw database query.
+AI search understands both indexes. To pick transcript terms that actually
+occur, the backend also passes the model a short excerpt of the caller's most
+recent speech transcripts. The filters are sanitised against a whitelist and
+against the caller's own videos and registered people, then the frontend runs
+the normal `POST /search` and/or `POST /search/transcript`. This keeps
+pagination, search history and result rendering identical to a manually built
+search. Model output is never used as a raw database query.
+
+`searchMode` is `visual`, `transcript`, or `both`. A transcript-only request
+skips the detection search; a combined request runs both and shows the
+detections and the matching spoken lines side by side.
 
 Set `GROQ_API_KEY` in `backend/.env` to enable it. Any OpenAI-compatible
 endpoint works: for xAI's Grok API set
