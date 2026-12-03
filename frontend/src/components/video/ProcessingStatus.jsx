@@ -2,6 +2,7 @@ import React from 'react';
 import {
   FileSearch, Image, Film, Cpu, ScanLine,
   Save, CheckCircle, Clock, XCircle, Layers, Siren, ScanFace,
+  Subtitles, Mic,
 } from 'lucide-react';
 import { StatusBadge } from '../common/Badge';
 import Spinner from '../common/Spinner';
@@ -10,6 +11,11 @@ import Spinner from '../common/Spinner';
 const STAGE_ICONS = [
   { match: 'Extracting metadata',  Icon: FileSearch, color: 'text-blue-500'   },
   { match: 'Generating thumbnail', Icon: Image,      color: 'text-purple-500' },
+  { match: 'Transcribing audio',   Icon: Mic,        color: 'text-teal-500' },
+  { match: 'Transcribed',          Icon: Subtitles,  color: 'text-teal-500' },
+  { match: 'No audio track',       Icon: Subtitles,  color: 'text-gray-400' },
+  { match: 'Transcription failed', Icon: Mic,        color: 'text-red-500' },
+  { match: 'Transcription disabled', Icon: Mic,      color: 'text-gray-400' },
   { match: 'Extracting frames',    Icon: Film,       color: 'text-blue-500' },
   { match: 'Frames extracted',     Icon: Film,       color: 'text-blue-500' },
   { match: 'Loading AI model',     Icon: Cpu,        color: 'text-orange-500' },
@@ -138,9 +144,10 @@ export default function ProcessingStatus({ job, compact = false }) {
 // ── Step indicator pills ───────────────────────────────────────────────────
 
 const STEPS = [
-  { label: 'Metadata',  match: 'metadata'  },
-  { label: 'Thumbnail', match: 'thumbnail' },
-  { label: 'Frames',    match: 'frames'    },
+  { label: 'Metadata',   match: 'metadata'  },
+  { label: 'Thumbnail',  match: 'thumbnail' },
+  { label: 'Transcript', match: 'transcri'  },
+  { label: 'Frames',     match: 'frames'    },
   { label: 'AI Model',  match: 'model'     },
   { label: 'Detecting', match: 'detecting' },
   { label: 'Saving',    match: 'saving'    },

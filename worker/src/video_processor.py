@@ -13,7 +13,7 @@ import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 from bson import ObjectId
@@ -32,6 +32,7 @@ from .result_saver import (
     bulk_save_incidents,
     purge_previous_results,
     save_thumbnail,
+    save_transcript,
     update_video_status,
 )
 from .track_merger import merge_duplicate_tracks
@@ -54,12 +55,15 @@ THUMB_WORKERS   = 4     # thread pool size for thumbnail + attribute work
 def process_video(job_doc: Dict[str, Any], db: Database) -> None:
     job_id   = str(job_doc["_id"])
     video_id = str(job_doc["videoId"])
-    user_id  = str(job_doc["userId"]) if job_doc.get("userId") else None
     settings = job_doc.get("settings", {})
 
     video_doc = db.videos.find_one({"_id": ObjectId(video_id)})
     if video_doc is None:
         raise ValueError(f"Video document not found: {video_id}")
+
+    # Jobs normally carry the owner, but fall back to the video document so a
+    # transcript is never written without a userId.
+    user_id = str(job_doc.get("userId") or video_doc.get("userId") or "") or None
 
     video_path: str = video_doc.get("filePath", "")
     if not video_path or not os.path.isfile(video_path):
@@ -119,34 +123,93 @@ def _run_pipeline(
         )
     except Exception as exc:
         logger.warning("[%s] Thumbnail skipped: %s", job_id, exc)
-    update_progress(job_id, 10, stage="Thumbnail ready", db=db)
+    update_progress(job_id, 8, stage="Thumbnail ready", db=db)
 
-    # ── Stage 3: Frame extraction (10 → 25%) ─────────────────────────────
+    # ── Stage 3: Speech transcription (8 → 22%) ──────────────────────────
+    transcript: Optional[Dict[str, Any]] = None
+    if Config.TRANSCRIPTION_ENABLED:
+        update_video_status(db, video_id, "processing", {
+            "transcriptStatus": "processing",
+            "transcriptError": None,
+        })
+        update_progress(job_id, 8, stage="Transcribing audio with AssemblyAI", db=db)
+        logger.info("[%s] Transcribing audio with AssemblyAI …", job_id)
+
+        try:
+            from .transcriber import TranscriptionCancelled, transcribe_video
+
+            transcript = transcribe_video(
+                video_path,
+                temp_base,
+                duration=duration,
+                progress_cb=lambda frac: update_progress(
+                    job_id,
+                    8 + int(frac * 14),
+                    stage=f"Transcribing audio · {int(frac * 100)}%",
+                    db=db,
+                ),
+                cancel_check=lambda: cancel_check(job_id, db),
+            )
+
+            if cancel_check(job_id, db):
+                logger.info("[%s] Cancelled during transcription.", job_id)
+                update_video_status(db, video_id, "cancelled")
+                return
+
+            if transcript is None:
+                update_video_status(db, video_id, "processing", {
+                    "transcriptStatus": "unavailable",
+                    "transcriptError": None,
+                })
+                update_progress(job_id, 22, stage="No audio track · transcription skipped", db=db)
+            else:
+                update_progress(
+                    job_id, 22,
+                    stage=f"Transcribed · {transcript['segmentCount']} segments",
+                    db=db,
+                )
+        except TranscriptionCancelled:
+            logger.info("[%s] Cancelled during transcription.", job_id)
+            update_video_status(db, video_id, "cancelled")
+            return
+        except Exception as exc:
+            logger.warning("[%s] Transcription failed (non-fatal): %s", job_id, exc)
+            update_video_status(db, video_id, "processing", {
+                "transcriptStatus": "failed",
+                "transcriptError": str(exc)[:500],
+            })
+            update_progress(job_id, 22, stage="Transcription failed · continuing", db=db)
+    else:
+        update_progress(job_id, 22, stage="Transcription disabled", db=db)
+
+    # ── Stage 4: Frame extraction (22 → 35%) ─────────────────────────────
     interval = max(0.1, float(settings.get("frameInterval", Config.FRAME_INTERVAL)))
-    update_progress(job_id, 10, stage=f"Extracting frames  (every {interval:g}s)", db=db)
+    update_progress(job_id, 22, stage=f"Extracting frames  (every {interval:g}s)", db=db)
     logger.info("[%s] Extracting frames every %gs …", job_id, interval)
 
     frames = extract_frames(video_path, frames_dir, interval_seconds=interval)
 
     if not frames:
         logger.warning("[%s] No frames extracted.", job_id)
+        if transcript is not None:
+            save_transcript(db, video_id, job_id, user_id, transcript)
         _finish(job_id, video_id, db)
         return
 
     total_frames = len(frames)
     update_progress(
-        job_id, 25,
+        job_id, 35,
         stage=f"Frames extracted · {total_frames} frames",
         db=db,
     )
     logger.info("[%s] %d frames to process.", job_id, total_frames)
 
-    # ── Stage 4: Load AI model (25 → 30%) ────────────────────────────────
+    # ── Stage 5: Load AI model (35 → 40%) ────────────────────────────────
     if cancel_check(job_id, db):
         update_video_status(db, video_id, "cancelled")
         return
 
-    update_progress(job_id, 25, stage="Loading AI model", db=db)
+    update_progress(job_id, 35, stage="Loading AI model", db=db)
     conf_threshold = float(settings.get("confidenceThreshold", Config.CONFIDENCE_THRESHOLD))
     object_classes = settings.get("objectClasses") or None
     detector = ObjectDetector(
@@ -156,12 +219,12 @@ def _run_pipeline(
         class_names=object_classes,
     )
     detector.warmup()   # load weights now, not on first batch
-    update_progress(job_id, 30, stage="AI model ready", db=db)
+    update_progress(job_id, 40, stage="AI model ready", db=db)
 
-    # ── Stage 5: Detection + tracking (30 → 88%) ─────────────────────────
+    # ── Stage 6: Detection + tracking (40 → 88%) ─────────────────────────
     tracker             = ByteTrackWrapper()
     all_detections: List[Dict[str, Any]] = []
-    progress_start, progress_end = 30, 88
+    progress_start, progress_end = 40, 88
 
     # Thread pool: attribute analysis + thumbnail saves run while next batch
     # is being prepared — hides I/O latency behind YOLO inference.
@@ -339,7 +402,18 @@ def _run_pipeline(
             logger.warning("[%s] Face matching failed (non-fatal): %s", job_id, exc)
 
     bulk_save_incidents(db, incidents)
-    update_progress(job_id, 97, stage="Detections saved", db=db)
+
+    if transcript is not None:
+        try:
+            save_transcript(db, video_id, job_id, user_id, transcript)
+        except Exception as exc:
+            logger.warning("[%s] Transcript save failed (non-fatal): %s", job_id, exc)
+            update_video_status(db, video_id, "processing", {
+                "transcriptStatus": "failed",
+                "transcriptError": str(exc)[:500],
+            })
+
+    update_progress(job_id, 97, stage="Results saved", db=db)
 
     # ── Stage 9: Finalise ─────────────────────────────────────────────────
     _finish(job_id, video_id, db)

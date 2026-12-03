@@ -4,6 +4,7 @@ Persistence helpers: saving detections, thumbnails, and video status to MongoDB.
 import logging
 import os
 import shutil
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import cv2
@@ -51,6 +52,62 @@ def bulk_save_incidents(db: Database, incidents_list: List[Dict[str, Any]]) -> i
     result = db.incidents.insert_many(incidents_list, ordered=False)
     logger.info("Bulk-inserted %d incidents.", len(result.inserted_ids))
     return len(result.inserted_ids)
+
+
+def save_transcript(
+    db: Database,
+    video_id: str,
+    job_id: str,
+    user_id: Optional[str],
+    transcript: Dict[str, Any],
+) -> None:
+    """
+    Upsert the speech transcript for a video and mirror its state on the video
+    document. The worker replaces the previous transcript on every successful
+    run so a reprocess never leaves two competing versions.
+    """
+    now = datetime.now(timezone.utc)
+    oid = ObjectId(video_id)
+    segments = transcript.get("segments") or []
+    text = transcript.get("text") or ""
+
+    doc: Dict[str, Any] = {
+        "videoId": oid,
+        "jobId": ObjectId(job_id),
+        "userId": ObjectId(user_id) if user_id else None,
+        "language": transcript.get("language"),
+        "languageProbability": transcript.get("languageProbability"),
+        "duration": transcript.get("duration"),
+        "model": transcript.get("model"),
+        "text": text,
+        "segments": segments,
+        "segmentCount": len(segments),
+        "wordCount": transcript.get("wordCount", len(text.split())),
+        "updatedAt": now,
+    }
+
+    db.transcripts.update_one(
+        {"videoId": oid},
+        {"$set": doc, "$setOnInsert": {"createdAt": now}},
+        upsert=True,
+    )
+
+    db.videos.update_one(
+        {"_id": oid},
+        {
+            "$set": {
+                "hasTranscript": bool(text),
+                "transcriptStatus": "completed",
+                "transcriptLanguage": transcript.get("language"),
+                "transcriptSegmentCount": len(segments),
+            },
+            "$unset": {"transcriptError": ""},
+        },
+    )
+    logger.info(
+        "Saved transcript for video %s: %d segment(s), %d word(s).",
+        video_id, len(segments), len(text.split()),
+    )
 
 
 def purge_previous_results(db: Database, video_id: str, current_job_id: str = None) -> Dict[str, int]:

@@ -71,6 +71,32 @@ const videoSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    // Speech-to-text state. The transcript itself lives in the transcripts
+    // collection so the video document stays small.
+    transcriptStatus: {
+      type: String,
+      enum: ['none', 'processing', 'completed', 'failed', 'unavailable'],
+      default: 'none',
+      index: true,
+    },
+    transcriptLanguage: {
+      type: String,
+      default: null,
+    },
+    transcriptSegmentCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    hasTranscript: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    transcriptError: {
+      type: String,
+      default: null,
+    },
   },
   { timestamps: true }
 );

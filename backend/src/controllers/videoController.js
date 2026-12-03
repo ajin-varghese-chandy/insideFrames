@@ -11,6 +11,7 @@ const Incident = require('../models/Incident');
 const Clip = require('../models/Clip');
 const SearchHistory = require('../models/SearchHistory');
 const FaceSample = require('../models/FaceSample');
+const Transcript = require('../models/Transcript');
 const { CLIPS_DIR } = require('../services/clipService');
 
 const THUMBNAILS_DIR = path.join(__dirname, '..', '..', 'uploads', 'thumbnails');
@@ -188,6 +189,47 @@ async function getVideo(req, res, next) {
   }
 }
 
+// ─── GET /api/v1/videos/:id/transcript ────────────────────────────────────────
+
+async function getTranscript(req, res, next) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid video id' });
+    }
+
+    const video = await Video.findOne({
+      _id: req.params.id,
+      userId: req.user.id,
+    }).select('_id transcriptStatus transcriptLanguage transcriptSegmentCount hasTranscript transcriptError').lean();
+
+    if (!video) {
+      return res.status(404).json({ success: false, message: 'Video not found' });
+    }
+
+    const transcript = await Transcript.findOne({
+      videoId: video._id,
+      userId: req.user.id,
+    }).lean();
+
+    return res.json({
+      success: true,
+      data: {
+        video: {
+          _id: video._id,
+          transcriptStatus: video.transcriptStatus ?? 'none',
+          transcriptLanguage: video.transcriptLanguage ?? null,
+          transcriptSegmentCount: video.transcriptSegmentCount ?? 0,
+          hasTranscript: Boolean(video.hasTranscript),
+          transcriptError: video.transcriptError ?? null,
+        },
+        transcript: transcript ?? null,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 // ─── DELETE /api/v1/videos/:id ────────────────────────────────────────────────
 
 async function deleteVideo(req, res, next) {
@@ -243,6 +285,7 @@ async function deleteVideo(req, res, next) {
       Clip.deleteMany({ videoId: video._id }),
       Job.deleteMany({ videoId: video._id }),
       FaceSample.deleteMany({ videoId: video._id }),
+      Transcript.deleteMany({ videoId: video._id }),
       // Drop stale references from saved searches
       SearchHistory.updateMany(
         { userId: req.user.id },
@@ -257,4 +300,4 @@ async function deleteVideo(req, res, next) {
   }
 }
 
-module.exports = { uploadVideo, listVideos, getVideo, updateVideo, deleteVideo };
+module.exports = { uploadVideo, listVideos, getVideo, getTranscript, updateVideo, deleteVideo };

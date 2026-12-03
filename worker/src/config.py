@@ -44,6 +44,23 @@ class Config:
     # 0 (default) derives it from the frame interval.
     TRACK_MERGE_MAX_GAP: float = float(os.getenv("TRACK_MERGE_MAX_GAP", "0"))
 
+    # ── Speech transcription (AssemblyAI) ──────────────────────────────────
+    # Transcription runs before frame extraction. Set TRANSCRIPTION_ENABLED=0
+    # to skip it entirely; a missing key/dependency only fails this stage,
+    # never the whole job.
+    TRANSCRIPTION_ENABLED: bool = os.getenv("TRANSCRIPTION_ENABLED", "1") not in ("0", "false", "False")
+    ASSEMBLYAI_API_KEY: str = os.getenv("ASSEMBLYAI_API_KEY", "").strip()
+    ASSEMBLYAI_API_URL: str = os.getenv("ASSEMBLYAI_API_URL", "https://api.assemblyai.com").strip()
+    # Empty = auto-detect the spoken language; otherwise an ISO code (en, es, ml).
+    ASSEMBLYAI_LANGUAGE: str = os.getenv("ASSEMBLYAI_LANGUAGE", "").strip()
+    # Empty = use the API default speech model.
+    ASSEMBLYAI_SPEECH_MODEL: str = os.getenv("ASSEMBLYAI_SPEECH_MODEL", "").strip()
+    # Speaker diarization: labels each transcript segment with a speaker.
+    ASSEMBLYAI_SPEAKER_LABELS: bool = os.getenv("ASSEMBLYAI_SPEAKER_LABELS", "0") not in ("0", "false", "False")
+    ASSEMBLYAI_POLL_INTERVAL: float = float(os.getenv("ASSEMBLYAI_POLL_INTERVAL", "3"))
+    # Maximum seconds to wait for a transcript before giving up.
+    ASSEMBLYAI_TIMEOUT: int = int(os.getenv("ASSEMBLYAI_TIMEOUT", "3600"))
+
     # ── Face recognition (OpenCV YuNet + SFace, no extra dependencies) ──────
     FACE_ENABLED: bool = os.getenv("FACE_ENABLED", "1") not in ("0", "false", "False")
     FACE_AUTO_DOWNLOAD: bool = os.getenv("FACE_AUTO_DOWNLOAD", "1") not in ("0", "false", "False")

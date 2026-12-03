@@ -23,6 +23,9 @@ export const videosApi = {
   getVideo: (id) =>
     apiClient.get(`/videos/${id}`).then((r) => r.data.data),
 
+  getTranscript: (id) =>
+    apiClient.get(`/videos/${id}/transcript`).then((r) => r.data.data),
+
   updateVideo: (id, payload) =>
     apiClient.patch(`/videos/${id}`, payload).then((r) => r.data.data),
 

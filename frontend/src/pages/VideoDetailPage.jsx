@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowDown, ArrowUpDown, Cpu, XCircle, AlertCircle, RefreshCw,
   Clock, Play, ListVideo, Layers, ChevronDown, ChevronUp, Siren, Scissors,
-  Info, Filter, Activity, Car, AlertTriangle, ScanFace, Eye, EyeOff, Pencil, Search,
+  Info, Filter, Activity, Car, AlertTriangle, ScanFace, Eye, EyeOff, Pencil, Search, Subtitles,
 } from 'lucide-react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { useVideo, useProcessVideo } from '../hooks/useVideos';
@@ -19,6 +19,7 @@ import IncidentDetailModal from '../components/detection/IncidentDetailModal';
 import BoundingBoxOverlay from '../components/detection/BoundingBoxOverlay';
 import TrackTimeline from '../components/detection/TrackTimeline';
 import VideoPlayer from '../components/video/VideoPlayer';
+import TranscriptPanel from '../components/video/TranscriptPanel';
 import VideoEditModal from '../components/video/VideoEditModal';
 import ProcessModal from '../components/video/ProcessModal';
 import EmptyState from '../components/common/EmptyState';
@@ -37,6 +38,7 @@ import { incidentClipWindow } from '../utils/incidents';
 const TABS = [
   { id: 'incidents',  label: 'Incidents',  icon: Siren     },
   { id: 'detections', label: 'Detections', icon: ListVideo },
+  { id: 'transcript', label: 'Transcript', icon: Subtitles },
   { id: 'events',     label: 'Events',     icon: Layers    },
 ];
 
@@ -59,6 +61,7 @@ const NAV_ITEMS = [
   { id: 'timeline',   label: 'Timeline',   icon: Clock     },
   { id: 'incidents',  label: 'Incidents',  icon: Siren,     tab: true },
   { id: 'detections', label: 'Detections', icon: ListVideo, tab: true },
+  { id: 'transcript', label: 'Transcript', icon: Subtitles, tab: true },
   { id: 'events',     label: 'Events',     icon: Layers,    tab: true },
   { id: 'details',    label: 'Details',    icon: Info      },
 ];
@@ -245,6 +248,7 @@ export default function VideoDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['detections', id] });
       queryClient.invalidateQueries({ queryKey: ['events', id] });
       queryClient.invalidateQueries({ queryKey: ['incidents', id] });
+      queryClient.invalidateQueries({ queryKey: ['transcript', id] });
     }
     prevJobStatus.current = job.status;
     // Intentionally keyed on the status string only: the job object is rebuilt
@@ -916,6 +920,15 @@ export default function VideoDetailPage() {
                 </>
               )}
             </div>
+          )}
+
+          {activeTab === 'transcript' && (
+            <TranscriptPanel
+              videoId={id}
+              videoStatus={status}
+              currentTime={currentTime}
+              onSeek={handleSeek}
+            />
           )}
 
           {activeTab === 'events' && (
