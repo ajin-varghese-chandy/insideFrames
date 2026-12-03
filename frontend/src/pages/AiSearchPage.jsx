@@ -16,6 +16,7 @@ import {
 import { facesApi } from '../api/faces';
 import { searchApi } from '../api/search';
 import SearchResultCard from '../components/search/SearchResultCard';
+import TranscriptResultCard from '../components/search/TranscriptResultCard';
 import Button from '../components/common/Button';
 import EmptyState from '../components/common/EmptyState';
 import PageHeader from '../components/layout/PageHeader';
@@ -23,10 +24,11 @@ import { describeSearchPayload } from '../utils/searchFilters';
 
 const STORAGE_KEY = 'aiSearchConversations.v1';
 const RESULTS_PER_PAGE = 12;
+const TRANSCRIPT_RESULTS_PER_PAGE = 10;
 
 const EXAMPLES = [
   'A person in a red shirt on the main stage yesterday',
-  'Any dog in the last 3 days',
+  'What did anyone say about the delivery?',
   'A car parked near the entrance in the evening',
 ];
 
@@ -132,7 +134,7 @@ export default function AiSearchPage() {
       .then((data) => {
         if (cancelled) return;
         const items = (data?.history ?? [])
-          .filter((item) => item.prompt)
+          .filter((item) => item.prompt && item.source !== 'transcript')
           .slice()
           .reverse();
         if (!items.length) {
@@ -278,18 +280,62 @@ export default function AiSearchPage() {
     try {
       const ai = await searchApi.aiSearch(text);
       const filters = ai?.filters ?? {};
-      const searchResult = await searchApi.search(
-        {
-          ...filters,
-          prompt: text,
-          source: 'ai',
-          summary: ai?.summary,
-          unsupported: ai?.unsupported,
-          tokenUsage: ai?.usage,
-        },
-        1,
-        RESULTS_PER_PAGE
-      );
+      const transcriptQuery = String(ai?.transcriptQuery ?? '').trim();
+
+      // The model says which index the request needs. Fall back to whichever
+      // parts it actually filled in, so a partial answer still searches.
+      const hasFilters = Object.keys(filters).length > 0;
+      const mode = ai?.searchMode
+        || (transcriptQuery && hasFilters
+          ? 'both'
+          : transcriptQuery
+          ? 'transcript'
+          : 'visual');
+      const wantTranscript = Boolean(transcriptQuery) && mode !== 'visual';
+      const wantVisual = mode !== 'transcript' || !transcriptQuery;
+
+      // The transcript index is scoped by the same video/date/location filters
+      // as the visual search, so both halves of the answer cover the same set.
+      const transcriptScope = {
+        videoIds: filters.videoIds,
+        dateRange: filters.dateRange,
+        cameraLocation: filters.cameraLocation,
+      };
+
+      const [searchResult, transcriptResult] = await Promise.all([
+        wantVisual
+          ? searchApi.search(
+              {
+                ...filters,
+                transcript: transcriptQuery || undefined,
+                prompt: text,
+                source: 'ai',
+                summary: ai?.summary,
+                unsupported: ai?.unsupported,
+                tokenUsage: ai?.usage,
+              },
+              1,
+              RESULTS_PER_PAGE
+            )
+          : Promise.resolve(null),
+        wantTranscript
+          ? searchApi.searchTranscript(
+              {
+                query: transcriptQuery,
+                ...transcriptScope,
+                prompt: text,
+                source: 'ai',
+                summary: ai?.summary,
+                unsupported: ai?.unsupported,
+                tokenUsage: ai?.usage,
+                // The visual call above already records this turn in history.
+                saveHistory: !wantVisual,
+              },
+              1,
+              TRANSCRIPT_RESULTS_PER_PAGE
+            )
+          : Promise.resolve(null),
+      ]);
 
       const tokenUsage = formatTokens(ai?.usage);
 
@@ -299,11 +345,15 @@ export default function AiSearchPage() {
             ? {
                 ...m,
                 loading: false,
-                content: ai?.summary || 'Here are the matching detections.',
+                content: ai?.summary || 'Here are the matching results.',
                 filters,
+                transcriptQuery,
+                searchMode: wantTranscript && wantVisual ? 'both' : wantTranscript ? 'transcript' : 'visual',
                 unsupported: ai?.unsupported || [],
                 results: searchResult?.results ?? [],
                 total: searchResult?.pagination?.total ?? 0,
+                transcriptResults: transcriptResult?.results ?? [],
+                transcriptTotal: transcriptResult?.pagination?.total ?? 0,
                 model: ai?.model,
                 tokenUsage,
               }
@@ -357,7 +407,7 @@ export default function AiSearchPage() {
       <PageHeader
         title="AI search chat"
         breadcrumb="AI Search"
-        description="Describe what you are looking for in plain language. Conversations and token usage are saved in your browser."
+        description="Describe what you are looking for in plain language. AI search checks both what is visible and what was said. Conversations and token usage are saved in your browser."
       />
 
       <div className="flex min-h-0 flex-1 gap-4">
@@ -547,7 +597,12 @@ export default function AiSearchPage() {
                   );
                 }
 
-                const chips = describeSearchPayload(msg.filters, peopleById);
+                const chips = describeSearchPayload(
+                  msg.transcriptQuery
+                    ? { ...msg.filters, transcript: msg.transcriptQuery }
+                    : msg.filters,
+                  peopleById
+                );
                 const tokens = formatTokens(msg.tokenUsage);
                 return (
                   <div key={msg.id} className="flex justify-start">
@@ -601,8 +656,8 @@ export default function AiSearchPage() {
                               )}
                               {!msg.restored && msg.results && msg.results.length > 0 && (
                                 <>
-                                  <p className="mt-2 text-xs text-gray-600">
-                                    {msg.total} match{msg.total === 1 ? '' : 'es'}
+                                  <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                    Visual matches · {msg.total}
                                   </p>
                                   <div className={`mt-2 grid gap-3 ${resultsGrid}`}>
                                     {msg.results.map((result, index) => (
@@ -615,9 +670,39 @@ export default function AiSearchPage() {
                                   </div>
                                 </>
                               )}
-                              {!msg.restored && msg.results && msg.results.length === 0 && msg.filters && (
-                                <p className="mt-2 text-xs text-gray-600">0 matches.</p>
+                              {!msg.restored && msg.transcriptResults && msg.transcriptResults.length > 0 && (
+                                <>
+                                  <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                                    Spoken matches · {msg.transcriptTotal}
+                                  </p>
+                                  <div className="mt-2 space-y-3">
+                                    {msg.transcriptResults.map((result, index) => (
+                                      <TranscriptResultCard
+                                        key={`${result._id}-${result.segmentId}-${index}`}
+                                        result={result}
+                                        query={msg.transcriptQuery}
+                                      />
+                                    ))}
+                                  </div>
+                                </>
                               )}
+                              {!msg.restored
+                                && msg.searchMode !== 'transcript'
+                                && msg.results
+                                && msg.results.length === 0
+                                && msg.filters
+                                && Object.keys(msg.filters).length > 0 && (
+                                  <p className="mt-2 text-xs text-gray-600">0 visual matches.</p>
+                                )}
+                              {!msg.restored
+                                && msg.searchMode !== 'visual'
+                                && msg.transcriptQuery
+                                && msg.transcriptResults
+                                && msg.transcriptResults.length === 0 && (
+                                  <p className="mt-2 text-xs text-gray-600">
+                                    0 spoken matches for “{msg.transcriptQuery}”.
+                                  </p>
+                                )}
                               <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] text-gray-500">
                                 {msg.model && <span>Model: {msg.model}</span>}
                                 {tokens && (

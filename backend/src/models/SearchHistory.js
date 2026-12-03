@@ -34,6 +34,8 @@ const searchHistorySchema = new mongoose.Schema(
       minConfidence: { type: Number, default: null },
       cameraLocation: { type: String, default: null },
       personId: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
+      // Speech transcript search term (source: 'transcript').
+      transcript: { type: String, default: null },
     },
     resultCount: {
       type: Number,
@@ -42,7 +44,7 @@ const searchHistorySchema = new mongoose.Schema(
     },
     // Natural-language prompt that produced this search (AI search only).
     prompt: { type: String, default: null },
-    source: { type: String, enum: ['manual', 'ai'], default: 'manual' },
+    source: { type: String, enum: ['manual', 'ai', 'transcript'], default: 'manual' },
     summary: { type: String, default: null },
     unsupported: { type: [String], default: [] },
     tokenUsage: {

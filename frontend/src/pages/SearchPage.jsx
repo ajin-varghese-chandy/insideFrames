@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, ChevronDown, Clock, History, LayoutGrid, List, Search, Trash2, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, Clock, History, LayoutGrid, List, Search, Subtitles, Trash2, X } from 'lucide-react';
 import {
   useSearch,
   useSearchHistory,
@@ -12,6 +12,7 @@ import {
 import { facesApi } from '../api/faces';
 import SearchForm from '../components/search/SearchForm';
 import SearchResultCard from '../components/search/SearchResultCard';
+import TranscriptSearchPanel from '../components/search/TranscriptSearchPanel';
 import Button from '../components/common/Button';
 import EmptyState from '../components/common/EmptyState';
 import Pagination from '../components/common/Pagination';
@@ -46,7 +47,13 @@ const CHIP_TO_FORM_RESET = {
   minConfidence: { min_confidence: 0 },
 };
 
+const SEARCH_MODES = [
+  { id: 'visual', label: 'Visual search', description: 'People, objects, vehicles', Icon: Search },
+  { id: 'transcript', label: 'Transcript search', description: 'Words spoken in the video', Icon: Subtitles },
+];
+
 export default function SearchPage() {
+  const [mode, setMode] = useState('visual');
   const [draft, setDraft] = useState(EMPTY_FILTERS);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [view, setView] = useState('grid');
@@ -74,7 +81,9 @@ export default function SearchPage() {
   const total = results?.pagination?.total ?? 0;
   const lastResult = (page - 1) * RESULTS_PER_PAGE + matches.length;
   const chips = describeSearchPayload(filters, peopleById);
-  const recent = history?.history?.slice(0, 10) ?? [];
+  const recent = (history?.history ?? [])
+    .filter((item) => item.source !== 'transcript')
+    .slice(0, 10);
 
   const focusResults = () => {
     requestAnimationFrame(() => resultsRef.current?.focus());
@@ -113,8 +122,48 @@ export default function SearchPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Search videos" breadcrumb="Search" description="Find people, animals, vehicles, and everyday objects across your videos." />
+      <PageHeader
+        title="Search videos"
+        breadcrumb="Search"
+        description="Find people, animals, vehicles, and everyday objects — or search the words spoken in your videos."
+      />
 
+      <div
+        role="tablist"
+        aria-label="Search mode"
+        className="grid w-full gap-1 rounded-xl border border-gray-200 bg-white p-1 shadow-sm sm:w-fit sm:grid-flow-col"
+      >
+        {SEARCH_MODES.map(({ id: modeId, label, description, Icon }) => {
+          const isActive = mode === modeId;
+          return (
+            <button
+              key={modeId}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setMode(modeId)}
+              className={`flex items-center gap-2 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500 ${
+                isActive
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+              }`}
+            >
+              <Icon size={16} aria-hidden="true" className={isActive ? 'text-white' : 'text-gray-400'} />
+              <span>
+                <span className="block text-sm font-medium">{label}</span>
+                <span className={`block text-[11px] ${isActive ? 'text-blue-100' : 'text-gray-500'}`}>
+                  {description}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {mode === 'transcript' ? (
+        <TranscriptSearchPanel library={library} />
+      ) : (
+        <>
       <SearchForm
         library={library}
         people={people}
@@ -333,6 +382,8 @@ export default function SearchPage() {
           </>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

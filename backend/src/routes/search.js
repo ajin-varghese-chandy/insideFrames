@@ -5,6 +5,7 @@ const { authenticate } = require('../middleware/auth');
 const { rateLimit } = require('../middleware/security');
 const {
   search,
+  searchTranscript,
   aiSearch,
   getSearchHistory,
   deleteSearchHistoryItem,
@@ -22,6 +23,7 @@ router.post(
   rateLimit({ name: 'ai-search', windowMs: 60 * 1000, max: 20 }),
   aiSearch
 );
+router.post('/transcript', searchTranscript);
 router.post('/', search);
 router.get('/history', getSearchHistory);
 router.delete('/history/:id', deleteSearchHistoryItem);

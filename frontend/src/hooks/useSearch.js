@@ -29,6 +29,34 @@ export function useSearch(limit) {
   return { ...query, filters, page, runSearch };
 }
 
+export function useTranscriptSearch(limit = 25) {
+  const [{ query: term, filters, page }, setSearch] = useState({
+    query: '',
+    filters: null,
+    page: 1,
+  });
+
+  const result = useQuery({
+    queryKey: ['transcriptSearch', term, filters, page, limit],
+    queryFn: () =>
+      searchApi.searchTranscript(
+        { query: term, ...(filters ?? {}) },
+        page,
+        limit
+      ),
+    enabled: Boolean(term && filters),
+    retry: false,
+  });
+
+  const runSearch = (nextTerm, nextFilters, nextPage = 1) => {
+    const trimmed = String(nextTerm ?? '').trim();
+    if (!trimmed) return;
+    setSearch({ query: trimmed, filters: nextFilters ?? {}, page: nextPage });
+  };
+
+  return { ...result, query: term, filters, page, runSearch };
+}
+
 export function useAiSearch() {
   return useMutation({
     mutationFn: (query) => searchApi.aiSearch(query),

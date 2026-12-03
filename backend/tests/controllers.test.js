@@ -11,6 +11,7 @@ const SearchHistory = require('../src/models/SearchHistory');
 const Clip = require('../src/models/Clip');
 const Person = require('../src/models/Person');
 const FaceSample = require('../src/models/FaceSample');
+const Transcript = require('../src/models/Transcript');
 
 const videoController = require('../src/controllers/videoController');
 const processingController = require('../src/controllers/processingController');
@@ -314,6 +315,126 @@ test('searchController.search supports personId and animal legacy alias + histor
     (e) => { throw e; }
   );
   assert.equal(delRes.statusCode, 404);
+});
+
+test('searchController.searchTranscript matches every term and saves transcript history', async (t) => {
+  const origVideoFind = Video.find;
+  const origAgg = Transcript.aggregate;
+  const origHistCreate = SearchHistory.create;
+  t.after(() => {
+    Video.find = origVideoFind;
+    Transcript.aggregate = origAgg;
+    SearchHistory.create = origHistCreate;
+  });
+
+  const userId = new mongoose.Types.ObjectId().toString();
+  const videoId = new mongoose.Types.ObjectId();
+
+  Video.find = () => makeChain([{ _id: videoId }]);
+
+  let capturedPipeline;
+  Transcript.aggregate = async (pipeline) => {
+    capturedPipeline = pipeline;
+    return [{
+      data: [{
+        _id: new mongoose.Types.ObjectId(),
+        videoId,
+        segmentId: 2,
+        start: 4.5,
+        end: 7,
+        text: 'Welcome back everyone',
+        video: { _id: videoId, originalName: 'gate.mp4' },
+      }],
+      total: [{ count: 1 }],
+    }];
+  };
+
+  let capturedHistory;
+  SearchHistory.create = async (doc) => {
+    capturedHistory = doc;
+    return {};
+  };
+
+  const req = {
+    user: { id: userId },
+    query: {},
+    body: { query: 'welcome back', videoIds: [videoId.toString()] },
+  };
+  const res = mockRes();
+  await searchController.searchTranscript(req, res, (e) => { throw e; });
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.data.results[0].text, 'Welcome back everyone');
+  assert.equal(res.body.data.pagination.total, 1);
+
+  const firstMatch = capturedPipeline[0].$match;
+  assert.equal(String(firstMatch.videoId.$in[0]), videoId.toString());
+  assert.equal(firstMatch.$and.length, 2);
+  assert.equal(capturedHistory.source, 'transcript');
+  assert.equal(capturedHistory.query.transcript, 'welcome back');
+});
+
+test('searchController.searchTranscript attributes AI searches and can stay silent', async (t) => {
+  const origVideoFind = Video.find;
+  const origAgg = Transcript.aggregate;
+  const origHistCreate = SearchHistory.create;
+  t.after(() => {
+    Video.find = origVideoFind;
+    Transcript.aggregate = origAgg;
+    SearchHistory.create = origHistCreate;
+  });
+
+  const userId = new mongoose.Types.ObjectId().toString();
+  const videoId = new mongoose.Types.ObjectId();
+
+  Video.find = () => makeChain([{ _id: videoId }]);
+  Transcript.aggregate = async () => [{ data: [], total: [] }];
+
+  let historyWrites = 0;
+  let capturedHistory;
+  SearchHistory.create = async (doc) => {
+    historyWrites += 1;
+    capturedHistory = doc;
+    return {};
+  };
+
+  // Combined visual + transcript turn: the visual search already saved history.
+  await searchController.searchTranscript(
+    {
+      user: { id: userId },
+      query: {},
+      body: { query: 'delivery', prompt: 'who talked about the delivery?', source: 'ai', saveHistory: false },
+    },
+    mockRes(),
+    (e) => { throw e; }
+  );
+  assert.equal(historyWrites, 0);
+
+  // Transcript-only AI turn: it records the prompt as an AI search.
+  await searchController.searchTranscript(
+    {
+      user: { id: userId },
+      query: {},
+      body: { query: 'delivery', prompt: 'who talked about the delivery?', source: 'ai' },
+    },
+    mockRes(),
+    (e) => { throw e; }
+  );
+  assert.equal(historyWrites, 1);
+  assert.equal(capturedHistory.source, 'ai');
+  assert.equal(capturedHistory.query.transcript, 'delivery');
+  assert.equal(capturedHistory.prompt, 'who talked about the delivery?');
+});
+
+test('searchController.searchTranscript rejects an empty query', async () => {
+  const res = mockRes();
+  await searchController.searchTranscript(
+    { user: { id: new mongoose.Types.ObjectId().toString() }, query: {}, body: { query: '  ' } },
+    res,
+    (e) => { throw e; }
+  );
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.body.success, false);
 });
 
 test('incidentController.updateClip renames clip and validates empty title', async (t) => {

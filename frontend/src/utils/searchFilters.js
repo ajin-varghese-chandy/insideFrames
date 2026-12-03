@@ -79,6 +79,9 @@ export function describeSearchPayload(filters, peopleById = {}) {
     ['vehicleColor', 'Vehicle color', filters.vehicleColor],
   ];
 
+  if (filters.transcript) {
+    chips.push({ key: 'transcript', label: `Transcript: “${filters.transcript}”` });
+  }
   if (filters.objectType) {
     const typeLabel = filters.objectType === 'vehicle'
       ? 'Any vehicle'

@@ -6,6 +6,11 @@ export const searchApi = {
       .post('/search', filters, { params: { page, limit } })
       .then((r) => r.data.data),
 
+  searchTranscript: (payload, page = 1, limit = 25) =>
+    apiClient
+      .post('/search/transcript', payload, { params: { page, limit } })
+      .then((r) => r.data.data),
+
   aiSearch: (query) =>
     apiClient.post('/search/ai', { query }).then((r) => r.data.data),
 

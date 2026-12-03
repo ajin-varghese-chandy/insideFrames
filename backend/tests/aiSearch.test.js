@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const {
   AiSearchError,
   buildMessages,
+  coerceSearchMode,
+  coerceTranscriptQuery,
   interpretQuery,
   parseAiResponse,
   sanitizeFilters,
@@ -100,6 +102,52 @@ test('parseAiResponse unwraps fenced JSON and cleans unsupported notes', () => {
   assert.deepEqual(result.unsupported, ['exact model of car', 'license plate']);
 });
 
+test('coerceTranscriptQuery strips quotes, filler and empty terms', () => {
+  assert.equal(coerceTranscriptQuery('  "good   morning"  '), 'good morning');
+  assert.equal(coerceTranscriptQuery('search for the delivery'), 'the delivery');
+  assert.equal(coerceTranscriptQuery('   '), '');
+  assert.equal(coerceTranscriptQuery('a'), '');
+  assert.equal(coerceTranscriptQuery(null), '');
+});
+
+test('coerceSearchMode keeps the requested mode only when it has data', () => {
+  assert.equal(coerceSearchMode('visual', { hasFilters: true, hasTranscriptQuery: true }), 'visual');
+  assert.equal(coerceSearchMode('both', { hasFilters: true, hasTranscriptQuery: true }), 'both');
+  assert.equal(coerceSearchMode('transcript', { hasFilters: true, hasTranscriptQuery: true }), 'transcript');
+  // A mode with nothing behind it falls back to the index that can answer.
+  assert.equal(coerceSearchMode('transcript', { hasFilters: true, hasTranscriptQuery: false }), 'visual');
+  assert.equal(coerceSearchMode('visual', { hasFilters: false, hasTranscriptQuery: true }), 'transcript');
+  assert.equal(coerceSearchMode('both', { hasFilters: false, hasTranscriptQuery: true }), 'transcript');
+  assert.equal(coerceSearchMode(undefined, { hasFilters: true, hasTranscriptQuery: true }), 'both');
+  assert.equal(coerceSearchMode(undefined, { hasFilters: false, hasTranscriptQuery: true }), 'transcript');
+  assert.equal(coerceSearchMode(undefined, { hasFilters: true, hasTranscriptQuery: false }), 'visual');
+});
+
+test('parseAiResponse extracts the transcript term and search mode', () => {
+  const result = parseAiResponse(
+    JSON.stringify({
+      filters: { videoIds: ['video-1'] },
+      transcriptQuery: '  "delivery arrived" ',
+      searchMode: 'BOTH',
+      summary: 'Spoken mentions of the delivery',
+    }),
+    CONTEXT
+  );
+
+  assert.deepEqual(result.filters, { videoIds: ['video-1'] });
+  assert.equal(result.transcriptQuery, 'delivery arrived');
+  assert.equal(result.searchMode, 'both');
+});
+
+test('parseAiResponse derives a transcript-only mode from the fields', () => {
+  const result = parseAiResponse(
+    JSON.stringify({ filters: {}, transcriptQuery: 'welcome back' }),
+    CONTEXT
+  );
+
+  assert.equal(result.searchMode, 'transcript');
+});
+
 test('parseAiResponse rejects an unreadable model response', () => {
   assert.throws(
     () => parseAiResponse('I could not do that.', CONTEXT),
@@ -117,9 +165,18 @@ test('buildMessages includes the query, today and the available ids', () => {
         cameraName: 'CAM-01',
         location: 'Front gate',
         recordingDate: new Date('2026-11-30T00:00:00.000Z'),
+        hasTranscript: true,
       },
     ],
     people: [{ _id: 'person-1', name: 'Alex' }],
+    transcripts: [
+      {
+        videoId: 'video-1',
+        video: 'gate.mp4',
+        language: 'en',
+        excerpt: 'The delivery arrived at the front gate.',
+      },
+    ],
     now: new Date('2026-12-01T10:00:00.000Z'),
   });
 
@@ -127,7 +184,15 @@ test('buildMessages includes the query, today and the available ids', () => {
   assert.match(messages[0].content, /2026-12-01/);
   assert.match(messages[0].content, /"id":"video-1"/);
   assert.match(messages[0].content, /"id":"person-1"/);
+  assert.match(messages[0].content, /"transcript":true/);
+  assert.match(messages[0].content, /transcriptQuery/);
+  assert.match(messages[0].content, /The delivery arrived at the front gate/);
   assert.match(messages[1].content, /red shirt at the front gate/);
+});
+
+test('buildMessages says when no transcripts are available', () => {
+  const messages = buildMessages({ query: 'anything', videos: [], people: [] });
+  assert.match(messages[0].content, /No speech transcripts are available/);
 });
 
 test('interpretQuery calls the OpenAI-compatible endpoint and sanitises the result', async (t) => {
@@ -192,6 +257,8 @@ test('interpretQuery calls the OpenAI-compatible endpoint and sanitises the resu
     shirtColor: 'red',
   });
   assert.equal(result.summary, 'People in red shirts in the gate video');
+  assert.equal(result.transcriptQuery, '');
+  assert.equal(result.searchMode, 'visual');
   assert.equal(result.model, 'qwen/qwen3.8-27b');
 });
 

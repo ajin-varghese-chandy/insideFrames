@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const Detection = require('../models/Detection');
 const Video = require('../models/Video');
 const Person = require('../models/Person');
+const Transcript = require('../models/Transcript');
 const SearchHistory = require('../models/SearchHistory');
 const { AiSearchError, isConfigured, interpretQuery } = require('../services/aiSearchService');
 const { ANIMAL_CLASSES, VEHICLE_CLASSES } = require('../services/objectClasses');
@@ -37,30 +38,11 @@ async function search(req, res, next) {
     const skip = (page - 1) * limit;
 
     // ── 1. Resolve which videos to search across ──────────────────────────────
-    const videoFilter = { userId: req.user.id };
-
-    if (Array.isArray(videoIds) && videoIds.length > 0) {
-      const validIds = videoIds.filter((id) => mongoose.isValidObjectId(id));
-      videoFilter._id = { $in: validIds.map((id) => new mongoose.Types.ObjectId(id)) };
-    }
-
     if (personId && !mongoose.isValidObjectId(personId)) {
       return res.status(400).json({ success: false, message: 'Invalid personId' });
     }
 
-    if (dateRange) {
-      videoFilter.recordingDate = {};
-      if (dateRange.start) videoFilter.recordingDate.$gte = new Date(dateRange.start);
-      if (dateRange.end) videoFilter.recordingDate.$lte = new Date(dateRange.end);
-      if (Object.keys(videoFilter.recordingDate).length === 0) delete videoFilter.recordingDate;
-    }
-
-    if (typeof cameraLocation === 'string' && cameraLocation.trim()) {
-      const term = cameraLocation.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const match = { $regex: term, $options: 'i' };
-      videoFilter.$or = [{ cameraName: match }, { location: match }];
-    }
-
+    const videoFilter = buildVideoFilter(req.user.id, { videoIds, dateRange, cameraLocation });
     const matchingVideos = await Video.find(videoFilter).select('_id').lean();
 
     const matchingVideoIds = matchingVideos.map((v) => v._id);
@@ -186,6 +168,174 @@ async function search(req, res, next) {
   }
 }
 
+// ─── Shared video filter ──────────────────────────────────────────────────────
+
+function escapeRegex(value) {
+  return String(value).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildVideoFilter(userId, { videoIds, dateRange, cameraLocation } = {}) {
+  const videoFilter = { userId };
+
+  if (Array.isArray(videoIds) && videoIds.length > 0) {
+    const validIds = videoIds.filter((id) => mongoose.isValidObjectId(id));
+    if (validIds.length > 0) {
+      videoFilter._id = { $in: validIds.map((id) => new mongoose.Types.ObjectId(id)) };
+    } else {
+      // The caller asked for videos that do not exist — return nothing rather
+      // than silently searching the whole library.
+      videoFilter._id = { $in: [] };
+    }
+  }
+
+  if (dateRange) {
+    videoFilter.recordingDate = {};
+    if (dateRange.start) videoFilter.recordingDate.$gte = new Date(dateRange.start);
+    if (dateRange.end) videoFilter.recordingDate.$lte = new Date(dateRange.end);
+    if (Object.keys(videoFilter.recordingDate).length === 0) delete videoFilter.recordingDate;
+  }
+
+  if (typeof cameraLocation === 'string' && cameraLocation.trim()) {
+    const match = { $regex: escapeRegex(cameraLocation), $options: 'i' };
+    videoFilter.$or = [{ cameraName: match }, { location: match }];
+  }
+
+  return videoFilter;
+}
+
+// ─── POST /api/v1/search/transcript ───────────────────────────────────────────
+// Full-text-ish search over the speech transcript segments produced by the
+// worker. Every whitespace-separated term must appear in the same segment.
+
+// Keep AI-originated transcript searches attributed to the AI prompt so they
+// appear in the chat history like a visual AI search does. A client that runs
+// both indexes in one turn sends saveHistory: false to avoid a duplicate row.
+function transcriptHistoryBody(body = {}, query, rawQuery) {
+  const prompt = typeof body.prompt === 'string' && body.prompt.trim()
+    ? body.prompt.trim()
+    : rawQuery;
+  return {
+    ...body,
+    transcript: query,
+    prompt,
+    source: body.source === 'ai' ? 'ai' : 'transcript',
+  };
+}
+
+async function searchTranscript(req, res, next) {
+  try {
+    const rawQuery = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+    if (!rawQuery) {
+      return res.status(400).json({
+        success: false,
+        message: 'Enter a word or phrase to search the transcripts.',
+      });
+    }
+
+    const query = rawQuery.slice(0, 200);
+    const { videoIds, dateRange, cameraLocation } = req.body || {};
+
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 25));
+    const skip = (page - 1) * limit;
+
+    const videoFilter = buildVideoFilter(req.user.id, { videoIds, dateRange, cameraLocation });
+    const matchingVideos = await Video.find(videoFilter).select('_id').lean();
+    const matchingVideoIds = matchingVideos.map((v) => v._id);
+
+    if (matchingVideoIds.length === 0) {
+      if (page === 1 && req.body?.saveHistory !== false) {
+        await saveHistory(req.user.id, transcriptHistoryBody(req.body, query, rawQuery), 0);
+      }
+      return res.json({
+        success: true,
+        data: {
+          results: [],
+          query,
+          pagination: { page, limit, total: 0, pages: 0 },
+        },
+      });
+    }
+
+    const tokens = query.split(/\s+/).filter(Boolean).slice(0, 8);
+    const segmentMatch = {
+      $and: tokens.map((token) => ({
+        'segments.text': { $regex: escapeRegex(token), $options: 'i' },
+      })),
+    };
+
+    const pipeline = [
+      {
+        $match: {
+          userId: new mongoose.Types.ObjectId(req.user.id),
+          videoId: { $in: matchingVideoIds },
+          ...segmentMatch,
+        },
+      },
+      { $unwind: '$segments' },
+      { $match: segmentMatch },
+      { $sort: { videoId: 1, 'segments.start': 1 } },
+      {
+        $lookup: {
+          from: 'videos',
+          localField: 'videoId',
+          foreignField: '_id',
+          as: 'video',
+        },
+      },
+      { $unwind: '$video' },
+      {
+        $facet: {
+          data: [
+            { $skip: skip },
+            { $limit: limit },
+            {
+              $project: {
+                _id: 1,
+                videoId: 1,
+                language: 1,
+                start: '$segments.start',
+                end: '$segments.end',
+                segmentId: '$segments.id',
+                text: '$segments.text',
+                video: {
+                  _id: '$video._id',
+                  originalName: '$video.originalName',
+                  cameraName: '$video.cameraName',
+                  location: '$video.location',
+                  recordingDate: '$video.recordingDate',
+                  duration: '$video.duration',
+                  thumbnailPath: '$video.thumbnailPath',
+                },
+              },
+            },
+          ],
+          total: [{ $count: 'count' }],
+        },
+      },
+    ];
+
+    const [result] = await Transcript.aggregate(pipeline);
+    const results = result?.data ?? [];
+    const total = result?.total?.[0]?.count ?? 0;
+
+    if (page === 1 && req.body?.saveHistory !== false) {
+      await saveHistory(req.user.id, transcriptHistoryBody(req.body, query, rawQuery), total);
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        results,
+        query,
+        pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function saveHistory(userId, queryBody, resultCount) {
   try {
     await SearchHistory.create({
@@ -208,6 +358,8 @@ async function saveHistory(userId, queryBody, resultCount) {
         minConfidence: queryBody.minConfidence != null ? Number(queryBody.minConfidence) : null,
         cameraLocation: queryBody.cameraLocation || null,
         personId: queryBody.personId || null,
+        // Speech transcript search term (source: 'transcript').
+        transcript: queryBody.transcript || null,
       },
       resultCount,
       prompt: queryBody.prompt || null,
@@ -247,9 +399,9 @@ async function aiSearch(req, res, next) {
       });
     }
 
-    const [videos, people] = await Promise.all([
+    const [videos, people, transcriptDocs] = await Promise.all([
       Video.find({ userId: req.user.id })
-        .select('_id originalName cameraName location recordingDate')
+        .select('_id originalName cameraName location recordingDate hasTranscript transcriptLanguage')
         .sort({ recordingDate: -1, createdAt: -1 })
         .limit(200)
         .lean(),
@@ -258,9 +410,26 @@ async function aiSearch(req, res, next) {
         .sort({ name: 1 })
         .limit(200)
         .lean(),
+      // Give the model a short sample of what is actually said so it can pick
+      // transcript terms that occur, rather than guessing synonyms.
+      Transcript.find({ userId: req.user.id, text: { $ne: '' } })
+        .select('videoId language text')
+        .sort({ updatedAt: -1 })
+        .limit(10)
+        .lean(),
     ]);
 
-    const result = await interpretQuery({ query, videos, people, now: new Date() });
+    const videoNames = new Map(videos.map((video) => [String(video._id), video.originalName]));
+    const transcripts = transcriptDocs
+      .map((doc) => ({
+        videoId: String(doc.videoId),
+        video: videoNames.get(String(doc.videoId)) || null,
+        language: doc.language || null,
+        excerpt: String(doc.text || '').replace(/\s+/g, ' ').trim().slice(0, 320),
+      }))
+      .filter((doc) => doc.excerpt);
+
+    const result = await interpretQuery({ query, videos, people, transcripts, now: new Date() });
 
     return res.json({ success: true, data: result });
   } catch (err) {
@@ -326,4 +495,11 @@ async function clearSearchHistory(req, res, next) {
   }
 }
 
-module.exports = { search, aiSearch, getSearchHistory, deleteSearchHistoryItem, clearSearchHistory };
+module.exports = {
+  search,
+  searchTranscript,
+  aiSearch,
+  getSearchHistory,
+  deleteSearchHistoryItem,
+  clearSearchHistory,
+};
